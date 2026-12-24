@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Boston Flyover</title>
+    <meta name="description" content="Fly a seaplane over a 3D model of downtown Boston and find ten landmarks." />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='15' fill='%23b3261e'/><path d='M5 17l22-9-8 18-4-7z' fill='%23f2e9d8'/></svg>"
+    />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body class="menu">
+    <canvas id="view" aria-label="3D view of Boston"></canvas>
+
+    <div id="hud">
+      <div id="score"><b id="found">0</b><span> of 10 landmarks</span><i id="clock">0:00</i></div>
+      <div id="gauges">
+        <div><b id="alt">0</b><span>m high</span></div>
+        <div><b id="speed">0</b><span>km/h</span></div>
+      </div>
+      <div id="marker"><i></i><span></span></div>
+      <div id="dots"></div>
+      <div id="note" role="status">
+        <h2 id="noteTitle"></h2>
+        <small id="noteSmall"></small>
+        <p id="noteText"></p>
+      </div>
+    </div>
+    <div id="flash"></div>
+
+    <main id="menu">
+      <h1>Boston<br />Flyover</h1>
+      <p id="lead">Take a seaplane over the city and fly through ten golden rings, one above each landmark. Any order. Or just wander.</p>
+      <button id="go" disabled><span id="goText">Loading the city</span><i id="bar"></i></button>
+      <dl>
+        <div>
+          <dt><kbd>W</kbd><kbd>S</kbd> or <kbd>↑</kbd><kbd>↓</kbd></dt>
+          <dd>climb, dive</dd>
+        </div>
+        <div>
+          <dt><kbd>A</kbd><kbd>D</kbd> or <kbd>←</kbd><kbd>→</kbd></dt>
+          <dd>turn</dd>
+        </div>
+        <div>
+          <dt><kbd>Space</kbd></dt>
+          <dd>go fast</dd>
+        </div>
+        <div>
+          <dt><kbd>Shift</kbd></dt>
+          <dd>slow down</dd>
+        </div>
+        <div>
+          <dt>drag</dt>
+          <dd>look around</dd>
+        </div>
+        <div>
+          <dt><kbd>C</kbd></dt>
+          <dd>pilot’s view</dd>
+        </div>
+        <div>
+          <dt><kbd>M</kbd></dt>
+          <dd>music on or off</dd>
+        </div>
+        <div>
+          <dt><kbd>R</kbd></dt>
+          <dd>start over</dd>
+        </div>
+        <div>
+          <dt><kbd>Esc</kbd></dt>
+          <dd>pause</dd>
+        </div>
+      </dl>
+      <footer>
+        Music: ‘Clear Skies’ by Scott Buckley – released under CC-BY 4.0. <a href="https://www.scottbuckley.com.au">www.scottbuckley.com.au</a><br />
+        Buildings, terrain and aerial photos: City of Boston 3D model (PDDL). Other map data: ©
+        <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> (ODbL).
+      </footer>
+    </main>
+    <audio id="music" src="data/clear-skies.mp3" loop preload="none"></audio>
+    <script type="module" src="src/main.js"></script>
+  </body>
+</html>
