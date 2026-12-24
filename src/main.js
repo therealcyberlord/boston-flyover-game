@@ -1,0 +1,261 @@
+// The game: keys, camera, rings and the numbers on screen.
+import { loadCity } from './render.js';
+import { fly, newPlane, SPEED } from './flight.js';
+import { LANDMARKS, START } from './landmarks.js';
+
+const $ = (id) => document.getElementById(id);
+const RING = 30,
+  CATCH = 42; // metres: ring size, and how close counts as through it
+const stillMenu = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+
+const city = await loadCity($('view'), (part) => {
+  $('bar').style.width = `${part * 100}%`;
+}).catch((e) => {
+  $('goText').textContent = 'Could not start';
+  $('lead').textContent = e.message;
+  throw e;
+});
+
+let plane,
+  rings,
+  seconds,
+  playing = false,
+  inside = false,
+  musicOn = true,
+  noteTimer = 0,
+  scale = 1;
+const keys = new Set(),
+  orbit = { yaw: 0, pitch: 0, held: false };
+const cam = { yaw: 0, pitch: 0, roll: 0, fov: 1, fresh: true };
+
+function roofNear(x, y) {
+  let top = 0;
+  for (let i = -36; i <= 36; i += 4) for (let j = -36; j <= 36; j += 4) top = Math.max(top, city.heightAt(x + i, y + j));
+  return top;
+}
+function restart() {
+  plane = newPlane(START.x, START.y, START.z, START.yaw);
+  rings = LANDMARKS.map((l) => ({ ...l, z: roofNear(l.x, l.y) + RING + 12, found: false }));
+  seconds = 0;
+  cam.fresh = true;
+  $('found').textContent = 0;
+  $('note').classList.remove('on');
+}
+
+// ---------- keys, mouse, menu ----------
+const FLY = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'ShiftLeft', 'ShiftRight'];
+const PRESS = {
+  Escape: () => setPlaying(!playing),
+  KeyM: () => {
+    musicOn = !musicOn;
+    playMusic();
+  },
+  KeyC: () => {
+    inside = !inside;
+    cam.fresh = true;
+  },
+  KeyR: restart,
+};
+addEventListener('keydown', (e) => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (playing && FLY.includes(e.code)) {
+    keys.add(e.code);
+    e.preventDefault();
+  }
+  if (!e.repeat && (playing || e.code === 'Escape')) PRESS[e.code]?.();
+});
+addEventListener('keyup', (e) => keys.delete(e.code));
+addEventListener('blur', () => keys.clear());
+
+const view = $('view');
+view.addEventListener('pointerdown', (e) => {
+  orbit.held = true;
+  view.setPointerCapture(e.pointerId);
+});
+view.addEventListener('lostpointercapture', () => {
+  orbit.held = false;
+});
+view.addEventListener('pointermove', (e) => {
+  if (!orbit.held) return;
+  orbit.yaw -= e.movementX * 0.005;
+  orbit.pitch = Math.max(-1, Math.min(0.6, orbit.pitch - e.movementY * 0.004));
+});
+
+const music = $('music');
+music.volume = 0.55;
+function playMusic() {
+  if (playing && musicOn) music.play();
+  else music.pause();
+}
+function setPlaying(on) {
+  playing = on;
+  cam.fresh = true;
+  keys.clear();
+  document.body.classList.toggle('menu', !on);
+  $('goText').textContent = 'Keep flying';
+  if (on) $('go').blur();
+  else $('go').focus();
+  playMusic();
+}
+
+function note(title, small, text, time) {
+  $('noteTitle').textContent = title;
+  $('noteSmall').textContent = small;
+  $('noteText').textContent = text;
+  $('note').classList.add('on');
+  noteTimer = time;
+}
+
+// ---------- one step of the game ----------
+function play(dt) {
+  const on = (...codes) => codes.some((k) => keys.has(k));
+  const input = {
+    turn: on('KeyA', 'ArrowLeft') - on('KeyD', 'ArrowRight'),
+    climb: on('KeyW', 'ArrowUp') - on('KeyS', 'ArrowDown'),
+    boost: on('Space'),
+    slow: on('ShiftLeft', 'ShiftRight'),
+  };
+  if (fly(plane, input, dt, city.heightAt)) {
+    cam.fresh = true;
+    $('flash').animate({ opacity: [0.9, 0] }, 600);
+    note('Too close!', 'Back a few seconds', 'Turn or climb before the building.', 3);
+  }
+  noteTimer -= dt;
+  if (noteTimer < 0) $('note').classList.remove('on');
+
+  const left = rings.filter((r) => !r.found);
+  if (left.length) seconds += dt;
+  const hit = left.find((r) => Math.hypot(r.x - plane.x, r.y - plane.y, r.z - plane.z) < CATCH);
+  if (!hit) return;
+  hit.found = true;
+  $('found').textContent = rings.length - left.length + 1;
+  note(hit.name, hit.year, hit.fact, 9);
+  if (left.length === 1) finish();
+}
+
+function finish() {
+  const best = Number(localStorage.getItem('flyover-best')) || Infinity;
+  localStorage.setItem('flyover-best', Math.min(best, seconds));
+  note(
+    `All ten in ${mmss(seconds)}`,
+    seconds < best ? 'Your best time' : `Your best is ${mmss(best)}`,
+    'The city is yours now. Press R to race again.',
+    30,
+  );
+}
+
+function camera(dt, time) {
+  if (!playing) {
+    // behind the menu: circle the State House, looking a little left of it so the city sits beside the text
+    const a = 4.2 + (stillMenu ? 0 : time * 0.03),
+      aim = a + Math.PI + 0.42;
+    return { eye: [147 + Math.cos(a) * 900, 148 + Math.sin(a) * 900, 330], dir: [Math.cos(aim), Math.sin(aim), -0.27], roll: 0, fov: 0.95 };
+  }
+  if (!orbit.held) {
+    orbit.yaw *= Math.exp(-2.5 * dt);
+    orbit.pitch *= Math.exp(-2.5 * dt);
+  }
+  const follow = (k, goal, rate) => {
+    cam[k] = cam.fresh ? goal : goal + (cam[k] - goal) * Math.exp(-rate * dt);
+  };
+  follow('yaw', plane.yaw, 4);
+  follow('pitch', plane.pitch, 4);
+  follow('roll', plane.roll, 5);
+  follow('fov', 0.95 + 0.28 * Math.max(0, (plane.speed - SPEED.cruise) / (SPEED.boost - SPEED.cruise)), 3);
+  cam.fresh = false;
+
+  const a = cam.yaw + orbit.yaw,
+    b = orbit.pitch + (inside ? cam.pitch : cam.pitch * 0.7 - 0.13);
+  const dir = [Math.cos(a) * Math.cos(b), Math.sin(a) * Math.cos(b), Math.sin(b)];
+  if (inside)
+    return {
+      eye: [plane.x + Math.cos(plane.yaw) * 4, plane.y + Math.sin(plane.yaw) * 4, plane.z + 1.2],
+      dir,
+      roll: -cam.roll * 0.8,
+      fov: cam.fov + 0.1,
+    };
+  const x = plane.x - dir[0] * 26,
+    y = plane.y - dir[1] * 26;
+  return { eye: [x, y, Math.max(plane.z - dir[2] * 26 + 3.5, city.heightAt(x, y) + 2.5)], dir, roll: -cam.roll * 0.25, fov: cam.fov };
+}
+
+// ---------- numbers and markers on screen ----------
+const dots = LANDMARKS.map(() => $('dots').appendChild(document.createElement('i')));
+const [arrow, label] = $('marker').children;
+
+function hud(VP, target) {
+  $('clock').textContent = mmss(seconds);
+  $('alt').textContent = Math.round(plane.z);
+  $('speed').textContent = Math.round(plane.speed * 3.6);
+
+  const { clientWidth: w, clientHeight: h } = view;
+  const place = (el, x, y) => {
+    el.style.transform = `translate(${((x + 1) / 2) * w}px,${((1 - y) / 2) * h}px)`;
+  };
+  const spot = (r) => {
+    // -1..1 across the screen
+    const [x, y, depth] = [0, 1, 3].map((i) => VP[i] * r.x + VP[4 + i] * r.y + VP[8 + i] * r.z + VP[12 + i]);
+    return { x: x / Math.abs(depth), y: y / Math.abs(depth), behind: depth <= 0 };
+  };
+  rings.forEach((r, i) => {
+    const { x, y, behind } = spot(r);
+    dots[i].hidden = r.found || r === target || behind;
+    place(dots[i], x, y);
+  });
+
+  $('marker').hidden = !target;
+  if (!target) return;
+  let { x, y, behind } = spot(target);
+  const edge = Math.max(Math.abs(x) / (1 - 260 / w), Math.abs(y) / (1 - 120 / h)),
+    off = behind || edge > 1; // leaves room for the name
+  if (off) {
+    x /= edge;
+    y /= edge;
+  }
+  place($('marker'), x, y);
+  arrow.style.transform = `rotate(${off ? Math.atan2(x * w, y * h) - Math.PI / 4 : (3 * Math.PI) / 4}rad)`; // points off screen, or down at the ring
+  const d = distance(target);
+  label.textContent = `${target.name}, ${d > 950 ? `${(d / 1000).toFixed(1)} km` : `${Math.round(d / 10) * 10} m`}`;
+}
+
+// ---------- loop ----------
+const distance = (r) => Math.hypot(r.x - plane.x, r.y - plane.y);
+let recent = [],
+  before = Infinity,
+  last = performance.now();
+/** If the computer cannot keep up, draw half the pixels. If that does not help (Low Power Mode caps browsers at 30 a second), undo it. */
+function keepSmooth(ms) {
+  recent.push(ms);
+  if (recent.length < 75) return;
+  const typical = recent.sort((a, b) => a - b)[37];
+  recent = [];
+  if (typical <= 21 || before === 0) return;
+  if (typical > before * 0.9) {
+    scale /= 0.7;
+    before = 0; // stop trying
+  } else if (scale > 0.5) {
+    before = typical;
+    scale *= 0.7;
+  }
+}
+function frame(now) {
+  requestAnimationFrame(frame);
+  const ms = now - last,
+    dt = Math.min(ms / 1000, 0.1),
+    time = now / 1000;
+  last = now;
+  keepSmooth(ms);
+  if (!playing) return city.draw({ ...camera(dt, time), time, scale, plane: null, rings: [] });
+  play(dt);
+  const left = rings.filter((r) => !r.found).sort((a, b) => distance(a) - distance(b));
+  const VP = city.draw({ ...camera(dt, time), time, scale, plane, inside, rings: left.map((r, i) => ({ ...r, near: i === 0 })) });
+  hud(VP, left[0]);
+}
+
+restart();
+$('go').addEventListener('click', () => setPlaying(true));
+$('go').disabled = false;
+$('goText').textContent = 'Fly';
+$('go').focus();
+requestAnimationFrame(frame);
