@@ -140,7 +140,7 @@ def reclass(soups, CLASSES, tile_of):
                     if (name == 'H_3' and y <= 1500) or (name == 'F_5' and x >= -2400): continue
                     if s * 1013 % 1 < WOOD.get(name, 0): c = cid('wood')
                 tag = 'warehouse' if has(tagged, lo[i, :2], hi[i, :2]) else 'office' if has(lived, lo[i, :2], hi[i, :2]) else None
-                if c != cid('pru') and hall(tag, mid[i, :2], roof[i], h):
+                if c != cid('pru') and hall(tag, mid[i, :2], roof[i], h) and math.dist((x, y), (-2044, -2120)) > 40:      # not a shed
                     c, blank[i] = cid('concrete'), True
                 if c != new_c[i]:
                     assert not in_box(x, y)
@@ -919,21 +919,24 @@ def landmark_fixes(soups, ground, tile_of, CLASSES, colour):
             s[0][v, 2] = g + (s[0][v, 2] - g) * f; s[6][tri] *= f
         print(f'raised {ref} by {f:.2f}')
     # Fenway Park: green walls round the field, plain brick outside, light towers
+    # (panels and sign are 2.4 m deep so that the 2.2 m cells of the crash height map catch them)
     field = np.array([-2620, -1170])
     for s, j, c in faces(have, FENWAY, 2):
         wall = np.abs(s[2][j, 2]) < 0.5; j, c = j[wall], c[wall]
         inward = (s[2][j, :2] * (field - c[:, :2])).sum(1) > 0
         s[3][j] = np.where(inward, green, brick); s[6][j] = 0
+    for s, j, _ in faces(have, square(-2740, -1156, -2655, -1104), 0):         # the corner outside the outline that stayed beige
+        j = j[(s[3][j] == limestone) & (np.abs(s[2][j, 2]) < 0.5)]; s[3][j] = brick; s[6][j] = 0
     z = z_at(*field); out['Fenway'] = []
     for x, y in ((-2660, -1102), (-2580, -1102), (-2515, -1126), (-2503, -1190), (-2565, -1237), (-2645, -1256), (-2699, -1205), (-2699, -1143)):
         turn = math.degrees(math.atan2(field[1] - y, field[0] - x)) + 90
-        out['Fenway'] += [beam((x, y, z), (x, y, z + 38), 1.4, steel), box((x, y), 14, 1.2, z + 38, z + 45, white, turn)]
+        out['Fenway'] += [beam((x, y, z), (x, y, z + 38), 1.4, steel), box((x, y), 14, 2.4, z + 38, z + 45, white, turn)]
     # the Citgo sign
     c = np.array([-2500, -940]); z = top_at(circle(*c, 14)); u = np.array([-1, 1]) / math.sqrt(2); n = np.array([1, 1]) / math.sqrt(2)
-    out['Citgo'] = [box(c, 18, 0.6, z + 3, z + 21, white, 135)]
+    out['Citgo'] = [box(c, 18, 2.4, z + 3, z + 21, white, 135)]
     out['Citgo'] += [beam((*(c + u * a), z - 1), (*(c + u * a), z + 4), 0.6, steel) for a in (-7, 7)]
     for side in (1, -1):
-        at = lambda a, h: (*(c + u * a * side + n * 0.35 * side), z + h)
+        at = lambda a, h: (*(c + u * a * side + n * 1.25 * side), z + h)
         out['Citgo'].append(soup([at(-7, 7), at(0, 19), at(7, 7)], [(0, 2, 1)], red))
     # the lattice domes by Chelsea's creek
     out['domes'] = []
