@@ -2,6 +2,7 @@
 import { loadCity } from './render.js';
 import { fly, newPlane, CLEARANCE, SPEED } from './flight.js';
 import { newWake, moveWake } from './wake.js';
+import { newSound } from './sound.js';
 import { LANDMARKS, START } from './landmarks.js';
 
 const $ = (id) => document.getElementById(id);
@@ -29,7 +30,8 @@ let plane,
   seconds,
   playing = false,
   inside = false,
-  musicOn = true,
+  soundOn = true,
+  afloat = false,
   noteTimer = 0,
   scale = 1;
 const keys = new Set(),
@@ -48,6 +50,7 @@ function restart() {
   wake = newWake();
   rings = LANDMARKS.map((l) => ({ ...l, z: roofNear(l.x, l.y) + RING + 12, found: false }));
   seconds = 0;
+  afloat = false;
   cam.fresh = true;
   $('found').textContent = 0;
   $('note').classList.remove('on');
@@ -58,8 +61,8 @@ const FLY = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft'
 const PRESS = {
   Escape: () => setPlaying(!playing),
   KeyM: () => {
-    musicOn = !musicOn;
-    playMusic();
+    soundOn = !soundOn;
+    playSound();
   },
   KeyC: () => {
     inside = !inside;
@@ -125,12 +128,26 @@ for (const b of document.querySelectorAll('[data-tap]')) b.addEventListener('poi
 document.addEventListener('visibilitychange', () => document.hidden && playing && setPlaying(false));
 
 const music = $('music');
-music.volume = 0.55;
-function playMusic() {
-  if (playing && musicOn) music.play();
-  else music.pause();
+let audio, sound; // made on the first Fly: browsers only allow sound after a press
+function playSound() {
+  if (playing && soundOn) {
+    audio.resume();
+    music.play();
+  } else {
+    audio.suspend();
+    music.pause();
+  }
 }
 function setPlaying(on) {
+  if (!audio) {
+    audio = new AudioContext();
+    sound = newSound(audio);
+    // a gain node, because iPads ignore music.volume
+    audio
+      .createMediaElementSource(music)
+      .connect(new GainNode(audio, { gain: 0.55 }))
+      .connect(audio.destination);
+  }
   playing = on;
   cam.fresh = true;
   keys.clear();
@@ -138,7 +155,7 @@ function setPlaying(on) {
   $('goText').textContent = 'Keep flying';
   if (on) $('go').blur();
   else $('go').focus();
-  playMusic();
+  playSound();
 }
 
 function note(title, small, text, time) {
@@ -160,12 +177,21 @@ function play(dt) {
   };
   if (fly(plane, input, dt, city.heightAt)) {
     cam.fresh = true;
+    sound.crash();
     $('flash').animate({ opacity: [0.9, 0] }, 600);
     note('Too close!', 'Back a few seconds', 'Turn or climb before the building.', 3);
   }
   const top = city.heightAt(plane.x, plane.y),
     onWater = top < 1 && city.isWater(plane.x, plane.y); // a bridge or pier is not water
-  moveWake(wake, plane, onWater ? Math.max(0, 1 - (plane.z - top - CLEARANCE) / 9) : 0, dt);
+  const touch = onWater ? Math.max(0, 1 - (plane.z - top - CLEARANCE) / 9) : 0;
+  moveWake(wake, plane, touch, dt);
+  sound.update(plane, touch);
+  if (touch > 0.85 && !afloat) {
+    afloat = true;
+    sound.splash();
+    wake.owed += 60; // a burst of spray
+  }
+  if (touch < 0.4) afloat = false; // well clear, so bobbing does not splash again
 
   const built = city.isBuilt(plane.x + Math.cos(plane.yaw) * 500, plane.y + Math.sin(plane.yaw) * 500); // the edge is in view well before the plane gets there
   if (!built && wasBuilt)
@@ -181,6 +207,7 @@ function play(dt) {
   const hit = left.find((r) => Math.hypot(r.x - plane.x, r.y - plane.y, r.z - plane.z) < CATCH);
   if (!hit) return;
   hit.found = true;
+  sound.chime();
   $('found').textContent = rings.length - left.length + 1;
   note(hit.name, hit.year, hit.fact, 9);
   if (left.length === 1) finish();

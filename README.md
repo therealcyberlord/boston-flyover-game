@@ -19,7 +19,7 @@ While `npm start` is running, another device on the same Wi-Fi can open `http://
 | A / D or left / right | turn |
 | Space, Shift | fast, slow |
 | Drag | look around |
-| C, M, R, Esc | pilot's view, music, start over, pause |
+| C, M, R, Esc | pilot's view, sound, start over, pause |
 
 ## How it is put together
 
@@ -32,6 +32,7 @@ Plain JavaScript and WebGL2: no libraries, no build step. Any static web host ca
 | `src/render.js` | loads the city and draws each frame |
 | `src/shaders.js` | the look: walls, water, trees, haze, film colours |
 | `src/wake.js` | foam and spray when the plane skims the water |
+| `src/sound.js` | engine, wind, water and the other sound effects |
 | `src/models.js` | the seaplane and rings |
 | `src/landmarks.js` | the ten places and the starting point |
 | `src/math.js` | small matrix helpers |
@@ -52,5 +53,6 @@ blender -b --factory-startup --python-exit-code 1 -P tools/export_photos.py -- "
 ## Credits
 
 - Music: 'Clear Skies' by Scott Buckley – released under CC-BY 4.0. www.scottbuckley.com.au
+- Sound effects: made by the game itself
 - Buildings, terrain and aerial photos: City of Boston 3D model and 2023 orthophotos (PDDL)
 - Cambridge buildings, land outline, park trees: © OpenStreetMap contributors (ODbL), https://www.openstreetmap.org/copyright
