@@ -277,7 +277,7 @@ function finish() {
   note(
     `All ten in ${mmss(seconds)}`,
     seconds < best ? 'Your best time' : `Your best is ${mmss(best)}`,
-    'The city is yours now. Start over to race again.',
+    `The city is yours now. ${coarse ? 'Tap Start over' : 'Press R'} to race again.`,
     30,
   );
 }
