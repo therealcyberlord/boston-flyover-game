@@ -70,7 +70,7 @@ def grade(t, size):                            # -> the graded photo and where i
 
 for t in TILES[part::parts]:
     save(grade(t, 1536)[0], f'{OUT}/photos/{t}.jpg')
-    rgb, wet = grade(t, 5000)
+    rgb, wet = grade(t, 3072)
     save(rgb, f'{OUT}/sharp/{t}.webp', 60)
     np.save(f'{TMP}/{t}.npy', shrink(wet, M).astype(np.float32))
     print('PHOTO', t, f'water {wet.mean():.0%}', flush=True)

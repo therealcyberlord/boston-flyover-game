@@ -41,7 +41,7 @@ const TREE_NEAR = 260,
 
 /**
  * Each tile has a small ground photo, and a sharp one that is only loaded while the plane is near.
- * light: smaller sharp photos and shadow maps, so a tablet or phone does not run out of graphics memory.
+ * light: smaller shadow maps, so a tablet or phone does not run out of graphics memory.
  */
 export async function loadCity(canvas, onProgress, light) {
   const MAP = light ? 2048 : 4096;
@@ -93,15 +93,19 @@ export async function loadCity(canvas, onProgress, light) {
     gl.bindVertexArray(null);
     return a;
   };
-  const texture = (slot, internal, format, source, wrapX = gl.CLAMP_TO_EDGE, wrapY = gl.CLAMP_TO_EDGE) => {
+  const blank = (slot, wrapX = gl.CLAMP_TO_EDGE, wrapY = gl.CLAMP_TO_EDGE) => {
     const t = gl.createTexture();
     gl.activeTexture(gl.TEXTURE0 + slot);
     gl.bindTexture(gl.TEXTURE_2D, t);
-    gl.texImage2D(gl.TEXTURE_2D, 0, internal, format, gl.UNSIGNED_BYTE, source);
-    gl.generateMipmap(gl.TEXTURE_2D);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrapX);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wrapY);
     if (aniso) gl.texParameterf(gl.TEXTURE_2D, aniso.TEXTURE_MAX_ANISOTROPY_EXT, 8);
+    return t;
+  };
+  const texture = (slot, internal, format, source, wrapX, wrapY) => {
+    const t = blank(slot, wrapX, wrapY);
+    gl.texImage2D(gl.TEXTURE_2D, 0, internal, format, gl.UNSIGNED_BYTE, source);
+    gl.generateMipmap(gl.TEXTURE_2D);
     return t;
   };
 
@@ -120,14 +124,12 @@ export async function loadCity(canvas, onProgress, light) {
     onProgress(++done / total);
     return b;
   };
-  const image = async (path, size) =>
+  const image = async (path) =>
     // rows bottom-up, so v grows to the north
     createImageBitmap(await (await get(path)).blob(), {
       imageOrientation: 'flipY',
       colorSpaceConversion: 'none',
       premultiplyAlpha: 'none',
-      resizeWidth: size,
-      resizeHeight: size,
     });
   const pic = async (p) => {
     const b = await image('photos/' + p);
@@ -515,6 +517,25 @@ export async function loadCity(canvas, onProgress, light) {
     const [x0, y0, size] = M.tiles[name].box;
     return Math.hypot(x0 + size / 2 - p.x, y0 + size / 2 - p.y);
   };
+  // unpacking a big WebP can freeze Safari, so chips that read ASTC take ready-made blocks (tools/export_ktx.sh)
+  const astc = gl.getExtension('WEBGL_compressed_texture_astc');
+  const sharpTexture = async (name) => {
+    if (!astc) {
+      const b = await image(`sharp/${name}.webp`),
+        t = texture(PHOTO, gl.SRGB8_ALPHA8, gl.RGBA, b);
+      b.close();
+      return t;
+    }
+    const b = await (await get(`sharp/${name}.ktx`)).arrayBuffer(),
+      [format, , width, height, , , , levels, extra] = new Uint32Array(b, 28, 9), // KTX 1 header
+      t = blank(PHOTO);
+    for (let i = 0, at = 64 + extra; i < levels; i++) {
+      const [size] = new Uint32Array(b, at, 1);
+      gl.compressedTexImage2D(gl.TEXTURE_2D, i, format, width >> i, height >> i, 0, new Uint8Array(b, at + 4, size));
+      at += 4 + size;
+    }
+    return t;
+  };
   /** Loads one missing photo at a time, for the four tiles nearest the plane. */
   const sharpen = (p) => {
     if (loading) return;
@@ -524,10 +545,9 @@ export async function loadCity(canvas, onProgress, light) {
       .find((n) => !sharp.has(n) && !broken.has(n));
     if (!name) return;
     loading = true;
-    image(`sharp/${name}.webp`, light ? 3072 : undefined)
-      .then((b) => {
-        sharp.set(name, texture(PHOTO, gl.SRGB8_ALPHA8, gl.RGBA, b));
-        b.close();
+    sharpTexture(name)
+      .then((t) => {
+        sharp.set(name, t);
         if (sharp.size <= 5) return; // one spare, so a border does not make it load again and again
         const far = [...sharp.keys()].sort((a, b) => away(b, p) - away(a, p))[0];
         gl.deleteTexture(sharp.get(far));
