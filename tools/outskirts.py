@@ -46,7 +46,8 @@ HALLS = ('warehouse', 'industrial', 'hangar', 'retail', 'supermarket', 'roof', '
 LIVED_IN = ('office', 'residential', 'apartments', 'commercial', 'hotel', 'school', 'university')
 ROUND = ('storage_tank', 'silo', 'chimney', 'water_tower', 'cooling')
 # heaps: ridge height, outline
-HEAPS = [(17, '548,2826 560,2880 590,2896 640,2888 652,2872 700,2852 722,2846 735,2826 762,2820 760,2812 700,2816 650,2821 600,2827'),
+HEAPS = [(8, '2532,3305 2576,3297 2616,3289 2612,3274 2592,3267 2579,3244 2532,3256'),       # salt under a black tarp
+         (17, '548,2826 560,2880 590,2896 640,2888 652,2872 700,2852 722,2846 735,2826 762,2820 760,2812 700,2816 650,2821 600,2827'),
          (15, '2168,3342 2166,3395 2195,3425 2235,3437 2285,3425 2330,3412 2395,3372 2402,3345 2380,3322 2300,3330 2230,3345 2200,3337'),
          (12, '92,3640 85,3690 100,3760 130,3780 150,3750 145,3715 195,3690 198,3640 160,3608 120,3612'),
          (8, '246,3590 241,3603 228,3608 215,3603 210,3590 215,3577 228,3572 241,3577'),
@@ -823,7 +824,9 @@ def stata(soups, ground, tile_of, brick, colour):
     p = outline(open_ring(e)); raze(soups, p)
     z = ground.z(*p.mean(0), tile_of(*p.mean(0))) or 0.4
     silver, white, yellow = (colour[n] for n in ('RailSilver', 'JetWhite', 'TailYellow'))
-    out = [soup(*house(p, z, 14, brick, False, seed=0.3)[:2], brick, 0.3, z, 14)]
+    out = [soup(*house(simplify(np.vstack([p, p[:1]]), 2.5)[:-1], z, 14, brick, False, seed=0.3)[:2], brick, 0.3, z, 14)]
+    for x, y, w, d, top, turn in ((-2081, 471, 18, 20, 18, 5), (-2105, 479, 14, 11, 16, -30)):       # the lower brick blocks south
+        out.append(box((x, y), w, d, z + 12, z + top, brick, turn, seed=0.3, base=z, bh=top))
     for x, y, top, turn in ((-2108, 511, 43, 35), (-2045, 537, 38, -15)):
         out.append(box((x, y), 26, 22, z + 14, z + top, brick, turn, seed=0.3, base=z, bh=top))
     def lean(x, y, w, d, top, cls, turn, dx, dy):
@@ -835,8 +838,14 @@ def stata(soups, ground, tile_of, brick, colour):
         (-2046, 521, 14, 10, 24, white, 35, -2, -1), (-2033, 517, 12, 10, 22, white, -20, 2, 0), (-2037, 506, 10, 9, 18, silver, 50, 1, -2),
         (-2059, 489, 10, 16, 22, silver, -35, -2, 1), (-2052, 497, 9, 12, 26, silver, 15, 1, 2), (-2084, 499, 12, 12, 27, white, 40, -1, -2),
         (-2069, 497, 9, 14, 20, white, -10, 2, -1), (-2066, 519, 10, 10, 24, yellow, 25, -2, 2), (-2094, 521, 10, 10, 34, white, -40, 1, 1),
-        (-2086, 513, 8, 8, 31, yellow, 5, 3, 0), (-2021, 546, 11, 11, 30, silver, 30, 0, -2))]
-    return out + [tube([(z + 13, 6), (z + top, 5.5)], c, silver, 14) for c, top in (((-2099, 535), 27), ((-2087, 541), 31))]
+        (-2086, 513, 8, 8, 31, yellow, 5, 3, 0), (-2021, 546, 11, 11, 30, silver, 30, 0, -2), (-2075, 548, 10, 9, 24, white, -25, 1, 2),
+        (-2069, 541, 9, 9, 29, silver, 45, -2, 0), (-2053, 543, 12, 11, 27, white, -40, 2, -1), (-2039, 553, 13, 11, 22, white, 20, -1, -2),
+        (-2045, 528, 10, 10, 32, silver, 10, 1, 1), (-2030, 528, 11, 9, 24, silver, -30, -2, 1), (-2024, 540, 9, 12, 20, white, 15, 2, 0),
+        (-2056, 508, 9, 12, 25, silver, 55, -1, 2), (-2048, 513, 10, 9, 21, white, -15, 2, 1), (-2077, 521, 9, 10, 28, white, 30, 1, -2),
+        (-2076, 505, 10, 9, 23, silver, -50, -2, -1), (-2091, 503, 8, 9, 25, yellow, 20, 1, 2), (-2105, 496, 9, 12, 22, silver, 40, 2, -1),
+        (-2096, 533, 9, 10, 20, white, -20, -1, -1))]
+    return out + [tube([(z + 13, r), (z + top, r - 0.5)], c, silver, 8)
+                  for c, r, top in (((-2099, 535), 6, 27), ((-2087, 541), 6, 31), ((-2020, 550), 4.5, 28), ((-2073, 534), 5, 24), ((-2098, 489), 5, 20))]
 
 def substation(ground, tile_of, grey, steel):
     """Rows of steel portal frames at the Seaport substation, with transformers between."""
@@ -855,6 +864,8 @@ def substation(ground, tile_of, grey, steel):
 def landmark_fixes(soups, ground, tile_of, CLASSES, colour):
     out = {'Stata': stata(soups, ground, tile_of, CLASSES.index('brick'), colour)}
     raze(soups, np.array(square(1560, 3190, 1600, 3225)))                  # the city model has a house in the Mystic here
+    for gone in (square(-2802, -2698, -2755, -2645), square(2652, 3232, 2722, 3282)):      # posts in a playground; the domes' drums
+        raze(soups, np.array(gone), len(CLASSES))
     have = [(s, s[0][s[1]].mean(1)) for parts in soups.values() for s in parts if len(s[3]) and s[3][0] < len(CLASSES)]
     brick, granite, concrete, glass, limestone = (CLASSES.index(n) for n in ('brick', 'granite', 'concrete', 'glass', 'limestone'))
     white, grey, stone, green, red = (colour[n] for n in ('JetWhite', 'JetGrey', 'Limestone', 'FenwayGreen', 'TailRed'))
@@ -924,6 +935,18 @@ def landmark_fixes(soups, ground, tile_of, CLASSES, colour):
     for side in (1, -1):
         at = lambda a, h: (*(c + u * a * side + n * 0.35 * side), z + h)
         out['Citgo'].append(soup([at(-7, 7), at(0, 19), at(7, 7)], [(0, 2, 1)], red))
+    # the lattice domes by Chelsea's creek
+    out['domes'] = []
+    for x, y, r in ((2700, 3246, 13), (2673, 3249, 8), (2701, 3266, 8.5)):
+        bm = bmesh.new(); bmesh.ops.create_icosphere(bm, subdivisions=2, radius=r); c = np.array([x, y, z_at(x, y)])
+        out['domes'] += [beam(c + e.verts[0].co, c + e.verts[1].co, 0.3, steel) for e in bm.edges if min(v.co.z for v in e.verts) > -0.1]
+        bm.free()
+    # Conley's yard cranes, parked
+    out['yard cranes'] = []
+    for x, y in ((3883, -1940), (3915, -1936), (3941, -1932), (3955, -1931)):
+        z = z_at(x, y)
+        out['yard cranes'] += [beam((x + i, y + j, z - 0.5), (x + i, y + j, z + 20), 1.1, white) for i in (-4, 4) for j in (-12, 12)]
+        out['yard cranes'] += [beam((x + i, y - 12.5, z + 20), (x + i, y + 12.5, z + 20), 1.4, white) for i in (-4, 4)]
     # Logan control tower
     for s, j, _ in faces(have, circle(3875, 1000, 24), 0):
         j = j[(s[3][j] == concrete) & (s[6][j] >= 80)]; s[1][j] = s[1][j, :1]                # collapsed triangles are not written
