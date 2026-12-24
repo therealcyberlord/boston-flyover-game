@@ -1,4 +1,6 @@
 // The seaplane and the landmark rings, built from code. Each vertex is position, normal, colour (9 numbers).
+import { norm } from './math.js';
+
 const lin = (h) => [1, 3, 5].map((i) => (parseInt(h.slice(i, i + 2), 16) / 255) ** 2.2);
 const CREAM = lin('#f2e9d8'),
   RED = lin('#b3261e'),
@@ -29,6 +31,29 @@ function loft(out, axis, sections, color, n = 14) {
       const q = [at(sections[i], k), at(sections[i], k + 1), at(sections[i + 1], k + 1), at(sections[i + 1], k)];
       for (const j of [0, 1, 2, 0, 2, 3]) out.push(...q[j], ...c);
     }
+}
+
+/** A parked car in a unit box, length along x. Each vertex is position, normal, 1 for paint or 0 for glass (7 numbers). */
+export function car() {
+  const o = [];
+  // a box with slanted ends and no floor: from the rectangle [x0, x1, half width, z] a up to b
+  const block = (a, b, sides) => {
+    const ring = ([x0, x1, w, z]) => [[x0, -w, z], [x1, -w, z], [x1, w, z], [x0, w, z]];
+    const face = (q, paint) => {
+      const d = (i, j) => q[i].map((v, k) => v - q[j][k]),
+        u = d(2, 0),
+        v = d(3, 1),
+        n = norm([u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]);
+      for (const i of [0, 1, 2, 0, 2, 3]) o.push(...q[i], ...n, paint);
+    };
+    const low = ring(a),
+      high = ring(b);
+    for (let i = 0; i < 4; i++) face([low[i], low[(i + 1) % 4], high[(i + 1) % 4], high[i]], sides);
+    face(high, 1);
+  };
+  block([-0.5, 0.5, 0.5, 0], [-0.49, 0.49, 0.49, 0.58], 1); // body
+  block([-0.34, 0.23, 0.47, 0.58], [-0.24, 0.07, 0.4, 1], 0); // cabin
+  return new Float32Array(o);
 }
 
 export function seaplane() {

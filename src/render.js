@@ -1,7 +1,7 @@
 // Loads the exported city and draws it with plain WebGL2.
 import * as S from './shaders.js';
 import { mul, perspective, ortho, look, pose, frustum, sees, norm, dot } from './math.js';
-import { seaplane, propeller, ring } from './models.js';
+import { seaplane, propeller, ring, car } from './models.js';
 import { foamStrip, sprayPoints } from './wake.js';
 
 const lin = (h) =>
@@ -40,6 +40,7 @@ const WET_W = 1536,
 const TREE_NEAR = 260,
   TREE_MID = 950, // metres: full trees, then light ones, then blobs
   TREE_FAR = 2200; // from here on half of the blobs is enough
+const CAR_FAR = 650; // the car shader has sunk them flat by then
 
 /**
  * Each tile has a small ground photo, and a sharp one that is only loaded while the plane is near.
@@ -120,7 +121,7 @@ export async function loadCity(canvas, onProgress, light) {
   const M = await (await get('manifest.json')).json();
   const names = Object.keys(M.tiles);
   let done = 0;
-  const total = names.length * 2 + 6;
+  const total = names.length * 2 + 7;
   const bin = async (p) => {
     const b = await (await get(p)).arrayBuffer();
     onProgress(++done / total);
@@ -176,7 +177,7 @@ export async function loadCity(canvas, onProgress, light) {
       }),
     );
   };
-  let flat, wetPixels, treeData, treeModels, sprawlData;
+  let flat, wetPixels, treeData, treeModels, sprawlData, carData;
   await Promise.all([
     inTurn(names, 4, async (n) => addTile(n, await bin(`tiles/${n}.bin`))),
     inTurn(names, 3, async (n) => {
@@ -188,6 +189,7 @@ export async function loadCity(canvas, onProgress, light) {
     bin('trees.bin').then((b) => (treeData = new Float32Array(b))),
     bin('treemodels.bin').then((b) => (treeModels = new Float32Array(b))),
     bin('sprawl.bin').then((b) => (sprawlData = b)),
+    bin('cars.bin').then((b) => (carData = b)),
     pic('sky.jpg').then((b) => {
       texture(SKY, gl.SRGB8_ALPHA8, gl.RGBA, b, gl.REPEAT);
       b.close();
@@ -245,6 +247,40 @@ export async function loadCity(canvas, onProgress, light) {
     [2, 3, F32, false, 28, 0, sprawlB, 1],
     [3, 4, F32, false, 28, 12, sprawlB, 1],
   ]);
+
+  // parked cars come sorted by 190.5 m map cell (1270 position steps): one group and one vertex array per cell
+  const carGroups = [];
+  {
+    const q = new Uint16Array(carData),
+      cell = (i) => `${(q[i * 6] / 1270) | 0} ${(q[i * 6 + 1] / 1270) | 0}`,
+      mesh = buffer(car()),
+      list = buffer(carData);
+    for (let start = 0, i = 1; i <= q.length / 6; i++) {
+      if (i < q.length / 6 && cell(i) === cell(start)) continue;
+      const lo = [1e9, 1e9, 1e9],
+        hi = [-1e9, -1e9, -1e9];
+      for (let j = start; j < i; j++)
+        [q[j * 6] * 0.15 - 3810, q[j * 6 + 1] * 0.15 - 3810, q[j * 6 + 2] * 0.01 - 10].forEach((v, k) => {
+          lo[k] = Math.min(lo[k], v);
+          hi[k] = Math.max(hi[k], v);
+        });
+      const at = start * 12;
+      carGroups.push({
+        n: i - start,
+        mid: lo.map((v, k) => (v + hi[k]) / 2),
+        radius: Math.hypot(...lo.map((v, k) => hi[k] - v)) / 2 + 3,
+        vao: vao([
+          [0, 3, F32, false, 28, 0, mesh],
+          [1, 3, F32, false, 28, 12, mesh],
+          [2, 1, F32, false, 28, 24, mesh],
+          [3, 3, gl.UNSIGNED_SHORT, false, 12, at, list, 1],
+          [4, 4, gl.UNSIGNED_BYTE, false, 12, at + 6, list, 1],
+          [5, 1, gl.UNSIGNED_BYTE, false, 12, at + 10, list, 1],
+        ]),
+      });
+      start = i;
+    }
+  }
 
   const T = M.trees,
     model = (i) => treeModels.subarray(T.models[i][0] * 7, (T.models[i][0] + T.models[i][1]) * 7);
@@ -352,7 +388,7 @@ export async function loadCity(canvas, onProgress, light) {
   const beamVao = vao([[0, 2, F32, false, 8, 0, buffer(new Float32Array([-1, 0, 1, 0, 1, 1, -1, 0, 1, 1, -1, 1]))]]);
 
   const P = Object.fromEntries(
-    ['building', 'ground', 'farLand', 'sea', 'tree', 'sprawl', 'sky', 'solid', 'beam', 'foam', 'spray', 'depth', 'treeDepth', 'heights'].map((k) => [
+    ['building', 'ground', 'farLand', 'sea', 'tree', 'car', 'sprawl', 'sky', 'solid', 'beam', 'foam', 'spray', 'depth', 'treeDepth', 'heights'].map((k) => [
       k,
       program(S[k]),
     ]),
@@ -644,6 +680,13 @@ export async function loadCity(canvas, onProgress, light) {
     use(P.sprawl);
     gl.bindVertexArray(sprawlVao);
     gl.drawArraysInstanced(gl.TRIANGLES, 0, 30, M.sprawl);
+
+    const parked = carGroups.filter((c) => Math.hypot(...c.mid.map((v, k) => v - eye[k])) - c.radius < CAR_FAR && sees(planes, c.mid, c.radius));
+    if (parked.length) use(P.car);
+    for (const c of parked) {
+      gl.bindVertexArray(c.vao);
+      gl.drawArraysInstanced(gl.TRIANGLES, 0, 60, c.n);
+    }
 
     const moving = [...nearTrees, ...midTrees, farTrees];
     for (const k of moving) k.n = 0;

@@ -224,6 +224,33 @@ void main(){
 }`,
 };
 
+// parked cars: one mesh, placed by the 12-byte records of cars.bin
+export const car = {
+  vs:
+    HEAD +
+    `
+layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNor; layout(location=2) in float aPaint;
+layout(location=3) in vec3 aAt; layout(location=4) in vec4 aLook; layout(location=5) in float aVan;
+uniform mat4 uVP; uniform vec3 uCam; out vec3 vP; out vec3 vN; out float vZ; flat out vec4 fC;
+void main(){
+  vec3 at=vec3(aAt.xy*.15-3810.,aAt.z*.01-10.), size=mix(vec3(4.5,1.8,1.45),vec3(4.8,1.9,1.8),aVan), p=aPos*size;
+  float k=1.-smoothstep(430.,640.,distance(uCam,at)), a=aLook.x*3.14159265/256.;    // far cars sink into the photo, which shows them too
+  mat2 m=mat2(cos(a),sin(a),-sin(a),cos(a));
+  vP=at+vec3(m*p.xy,p.z*k); vN=vec3(m*(aNor.xy/size.xy)*k,aNor.z/size.z); vZ=p.z; fC=vec4(pow(aLook.yzw/255.,vec3(2.2)),aPaint);
+  gl_Position=k>0.?uVP*vec4(vP,1.):vec4(0.);
+}`,
+  fs:
+    HEAD +
+    COMMON +
+    `
+in vec3 vP; in vec3 vN; in float vZ; flat in vec4 fC;
+void main(){
+  bool paint=fC.a>.5, low=vZ<.3;                             // tyres and the shade under the body
+  vec3 c=low?vec3(.012):paint?fC.rgb:vec3(.012,.018,.025);
+  finish(light(vP,normalize(vN),normalize(uCam-vP),c,paint?.35:.08,0.,paint?.5:1.,1.),vP);
+}`,
+};
+
 export const sprawl = {
   vs:
     HEAD +
