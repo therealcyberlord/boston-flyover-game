@@ -28,6 +28,10 @@ vec3 hazeColor(vec3 d){
 vec3 env(vec3 r,float rough){                                // what a shiny surface sees: sky above, blurred city below
   return mix(hazeColor(r)*.42, skyAt(r,rough*7.), smoothstep(-.06,.10,r.z));
 }
+vec3 grain(vec3 c,vec3 p){                                  // fine detail, so the photo does not look smeared up close
+  float d=length(uCam-p), near=1.-smoothstep(60.,420.,d), close=1.-smoothstep(25.,110.,d);
+  return c*(1.+near*((n2(p.xy*1.7)-.5)*.5+(n2(p.xy*6.1)-.5)*.4)+close*(n2(p.xy*19.)-.5)*.35);
+}
 float shMap(sampler2DShadow s,vec3 p,float px){
   return .25*(texture(s,p+vec3(px,px*.4,0))+texture(s,p+vec3(-px,-px*.4,0))+texture(s,p+vec3(px*.4,-px,0))+texture(s,p+vec3(-px*.4,px,0)));
 }
@@ -131,7 +135,11 @@ void main(){
       alb=mix(base*dirt*(1.+.35*sill),gl,win); rough=mix(uGloss[cls].x,.06,win); metal=mix(uGloss[cls].y,0.,win); spec=mix(.35,1.,win);
     }
     ao=mix(mix(.55,1.,smoothstep(0.,22.,z)),1.,roof);          // streets are darker near the ground
-    vec3 deck=mix(photo,vec3(.262,.238,.202),wet);              // piers sit where the photo only shows flat water
+    vec3 deck=mix(grain(photo,vP),vec3(.262,.238,.202),wet);    // piers sit where the photo only shows flat water
+    if(abs(gn.z)>.55&&abs(gn.z)<.96){                          // rows of slates on pitched roofs, .32 m apart up the slope
+      float row=.32*length(gn.xy);
+      deck*=1.-.18*stripe(z/row,.2,dz/row)*(1.-smoothstep(60.,120.,length(uCam-vP)));
+    }
     alb=mix(alb,deck,roof); rough=mix(rough,.8,roof); metal*=1.-roof; spec=mix(spec,.3,roof);
   }
   finish(light(vP,n,v,alb,rough,metal,spec,ao),vP);
@@ -153,8 +161,7 @@ void main(){ vP=uLo+uSpan*aPos; vN=octa(aNor); gl_Position=uVP*vec4(vP,1.); }`,
 in vec3 vP; in vec3 vN; uniform sampler2D uPhoto; uniform vec3 uBox; uniform vec4 uWetBox;
 void main(){
   vec3 v=normalize(uCam-vP), c=texture(uPhoto,(vP.xy-uBox.xy)*uBox.z).rgb; float wet=smoothstep(.35,.65,texture(uWet,(vP.xy-uWetBox.xy)*uWetBox.zw).r);
-  float near=1.-smoothstep(60.,420.,length(uCam-vP));          // fine grain, so the photo does not look smeared up close
-  c*=1.+near*((n2(vP.xy*1.7)-.5)*.5+(n2(vP.xy*6.1)-.5)*.4);
+  c=grain(c,vP);
   vec3 col=light(vP,normalize(vN),v,c,.85,0.,.3,1.);
   finish(wet>0.?mix(col,water(vP,v),wet):col,vP);
 }`,
