@@ -10,6 +10,7 @@ import numpy as np
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import outskirts
+from outskirts import tile_box
 
 OUT = os.path.join(sys.argv[sys.argv.index('--') + 1], 'data')
 os.makedirs(OUT + '/tiles', exist_ok=True)
@@ -23,10 +24,6 @@ t0 = time.time()
 rng = np.random.default_rng(7)
 dg = bpy.context.evaluated_depsgraph_get()
 D = bpy.data
-
-def tile_box(t):                              # scene metres: x0, y0, size
-    col, row = t.split('_')
-    return ((40000 + (ord(col) - ord('H')) * 5000 - 42500) * FT, (50000 - (int(row) - 4) * 5000 - 52500) * FT, 5000 * FT)
 
 def oct8(n):
     """Unit normals -> 2 signed bytes."""
@@ -112,6 +109,17 @@ def chunks_of(tri_xy):
             todo += [idx[a], idx[~a]]
         else: yield np.sort(idx)
 
+def terrain_chunks(co, tv, normals):
+    """Ground-like meshes: the aerial photo lies on them."""
+    vn = oct8(normals)
+    for idx in chunks_of(co[tv].mean(1)[:, :2]):
+        used, inv = np.unique(tv[idx].ravel(), return_inverse=True)
+        p = co[used]; lo, hi = p.min(0), p.max(0); span = np.maximum(hi - lo, 0.01)
+        buf = np.zeros((len(used), 8), np.uint8)
+        buf[:, :6] = np.round((p - lo) / span * 65535).astype(np.uint16).view(np.uint8).reshape(-1, 6); buf[:, 6:8] = vn[used].view(np.uint8)
+        assert len(buf) <= 65535
+        yield buf, inv.astype(np.uint16), {'lo': [round(float(x), 3) for x in lo], 'span': [round(float(x), 3) for x in span]}
+
 manifest = {'tiles': {}, 'classes': CLASSES, 'base0': BASE0}
 C = {}
 for n in ('SwanWhite', 'SwanBench', 'Granite', 'Bronze'):
@@ -143,73 +151,124 @@ ground = outskirts.Ground(terrain)
 outskirts.reclass(soups, CLASSES, tile_of)
 outskirts.buildings(soups, ground, tiles, CLASSES, tile_of)
 outskirts.landmarks(ground, solid, lin, C['Granite'], add_solid, tile_of)
+def tree_points(o, attrs=('variant', 'scale', 'rot')):
+    me = o.data; co = get(me.vertices, 'co', np.float32, 3)
+    var, sc, rot = (get(me.attributes[a].data, 'value', np.int32 if a == 'variant' else np.float32) for a in attrs)
+    ok = sc > 0.01; return co[ok], var[ok], sc[ok], rot[ok]
+pc, pv, ps, pr = tree_points(D.objects['Trees']); wc, wv, ws, wr = tree_points(D.objects['Willows'])
+pk, wk = rng.random(len(pc)), rng.random(len(wc))      # drawn before adding trees, so the old ones and the filler city keep theirs
+new = outskirts.trees(soups, ground, tiles, np.concatenate([pc[:, :2], wc[:, :2]]).tolist(), len(CLASSES), tile_of)
+new += (outskirts.rng.random(len(new[0])),)
+# everything below comes after the trees, so it cannot move them; trees under it are dropped
+extra = outskirts.missing(soups, ground, tiles, CLASSES, tile_of)
+for s in extra: add_solid(s)
+colour = {s[0]: SOLID + i for i, s in enumerate(solids)}
+more = outskirts.harbour(soups, ground, tiles, CLASSES, tile_of, solid, lin, colour)
+for s in more: add_solid(s)
+fixes = outskirts.landmark_fixes(soups, ground, tile_of, CLASSES, colour)
+fixes += outskirts.vehicles(ground, tile_of, colour)
+for s in fixes: add_solid(s)
+more += fixes
+heaps, outlines = outskirts.heaps(ground, tile_of)
+g = outskirts.occupancy({0: extra + more}, 2, SOLID + len(solids))
+near = g.copy()
+for dx in (-1, 0, 1):
+    for dy in (-1, 0, 1): near |= np.roll(g, (dx, dy), (0, 1))
+free = ~outskirts.on(near, new[0][:, :2], 2)
+for ring in outlines: free &= ~outskirts.inside(new[0][:, :2], ring)
+new = tuple(a[free] for a in new)
+print(f'trees under new things: {(~free).sum()}')
+assert set(tiles) >= set(soups)
+names, parts, home, off = sorted(tiles), [], [], 0
+for i, t in enumerate(names):
+    for p in soups.get(t, []): parts.append((p[0], p[1] + off) + p[2:]); off += len(p[0]); home.append(np.full(len(p[1]), i))
+co_b, tv_b, nr, cls, seed, base, bh, vn = (np.concatenate([p[i] for p in parts]) for i in range(8))
+home = np.concatenate(home)
+x0, y0, x1, y1 = outskirts.BOX
+# a roof over a tile edge would smear the next tile's photo: split it there
+for axis in (0, 1):
+    for k in range(-5, 7):
+        at = (5000 * k - 2500) * FT
+        d = co_b[tv_b][:, :, axis] - at; lo, hi = co_b[tv_b][:, :, :2].min(1), co_b[tv_b][:, :, :2].max(1)
+        box = (lo[:, 0] <= x1) & (hi[:, 0] >= x0) & (lo[:, 1] <= y1) & (hi[:, 1] >= y0)
+        hit = np.flatnonzero((d.min(1) < -0.01) & (d.max(1) > 0.01) & (np.abs(nr[:, 2]) > 0.5) & ~box)
+        if not len(hit): continue
+        co, v, tris, src, n = [], [], [], [], len(co_b)
+        for t in hit:
+            ring = []
+            for i, j in ((0, 1), (1, 2), (2, 0)):
+                a, b = tv_b[t, i], tv_b[t, j]; da, db = d[t, i], d[t, j]
+                ring.append((co_b[a], vn[a], da))
+                if da * db < 0: f = da / (da - db); ring.append((co_b[a] + (co_b[b] - co_b[a]) * f, vn[a] + (vn[b] - vn[a]) * f, 0))
+            for side in (-1, 1):
+                q = [r for r in ring if r[2] * side >= 0]; m = n + len(co)
+                co += [r[0] for r in q]; v += [r[1] for r in q]
+                tris += [(m, m + i, m + i + 1) for i in range(1, len(q) - 1)]; src += [t] * (len(q) - 2)
+        keep = np.ones(len(tv_b), bool); keep[hit] = False
+        co_b, vn = np.concatenate([co_b, np.array(co, co_b.dtype)]), np.concatenate([vn, np.array(v, vn.dtype)])
+        tv_b = np.concatenate([tv_b[keep], np.array(tris, tv_b.dtype)])
+        nr, cls, seed, base, bh, home = (np.concatenate([a[keep], a[src]]) for a in (nr, cls, seed, base, bh, home))
+cen = co_b[tv_b].mean(1)
+col, row = np.floor((cen[:, :2] / FT + 2500) / 5000).astype(int).T
+outside = ~((cen[:, 0] >= x0) & (cen[:, 0] <= x1) & (cen[:, 1] >= y0) & (cen[:, 1] <= y1))
+for i, t in enumerate(names): home[outside & (col == ord(t[0]) - ord('H')) & (row == 4 - int(t[2:]))] = i
+keep = np.linalg.norm(np.cross(co_b[tv_b[:, 1]] - co_b[tv_b[:, 0]], co_b[tv_b[:, 2]] - co_b[tv_b[:, 0]]), axis=1) > 1e-4
+n8, vn8 = oct8(nr), oct8(vn)
+at = np.stack([cls, np.round(seed * 255).astype(np.uint8), np.clip(np.round((base - BASE0) * 4), 0, 255).astype(np.uint8), np.clip(np.round(bh), 0, 255).astype(np.uint8)], 1)
 for t in sorted(tiles):
     data = bytearray()
     def put(arr):                             # append, padded to 4 bytes; returns where it starts
         at = len(data); data.extend(arr.tobytes()); data.extend(b'\0' * (-len(data) % 4)); return at
     entry = {'box': [round(v, 3) for v in tile_box(t)], 'chunks': [], 'terrain': []}
-    if t in soups:
-        off = 0; parts = []
-        for s in soups[t]: parts.append((s[0], s[1] + off) + s[2:]); off += len(s[0])
-        co, tv, nr, cls, seed, base, bh, vn = (np.concatenate([p[i] for p in parts]) for i in range(8))
-        area = np.linalg.norm(np.cross(co[tv[:, 1]] - co[tv[:, 0]], co[tv[:, 2]] - co[tv[:, 0]]), axis=1)
-        keep = area > 1e-4
-        tv, nr, cls, seed, base, bh = (a[keep] for a in (tv, nr, cls, seed, base, bh))
-        n8, vn8 = oct8(nr), oct8(vn)
-        at = np.stack([cls, np.round(seed * 255).astype(np.uint8), np.clip(np.round((base - BASE0) * 4), 0, 255).astype(np.uint8), np.clip(np.round(bh), 0, 255).astype(np.uint8)], 1)
-        cen = co[tv].mean(1)
-        for idx in chunks_of(cen[:, :2]):
-            buf, tri, lo, span = pack_chunk(co, tv[idx], n8[idx], at[idx], vn8)
+    mine = np.flatnonzero(keep & (home == names.index(t)))
+    if len(mine):
+        for idx in chunks_of(cen[mine, :2]):
+            j = mine[idx]
+            buf, tri, lo, span = pack_chunk(co_b, tv_b[j], n8[j], at[j], vn8)
             assert len(buf) <= 65535, len(buf)
             entry['chunks'].append({'v': put(buf), 'nv': len(buf), 'i': put(tri.astype(np.uint16)), 'ni': tri.size,
                                     'lo': [round(float(x), 3) for x in lo], 'span': [round(float(x), 3) for x in span]})
             n_tri += len(tri)
+    ground_meshes = [h[1:] for h in heaps if h[0] == t]
     if t in terrain:
         o = terrain[t]
         m = o.modifiers.new('thin', 'DECIMATE'); m.ratio = TERRAIN_KEEP
         dg.update(); ev = o.evaluated_get(dg); me = ev.to_mesh()
-        co, tv, _, _, _ = triangles(me); vn = oct8(get(me.vertices, 'normal', np.float32, 3))
-        for idx in chunks_of(co[tv].mean(1)[:, :2]):
-            used, inv = np.unique(tv[idx].ravel(), return_inverse=True)
-            p = co[used]; lo, hi = p.min(0), p.max(0); span = np.maximum(hi - lo, 0.01)
-            buf = np.zeros((len(used), 8), np.uint8)
-            buf[:, :6] = np.round((p - lo) / span * 65535).astype(np.uint16).view(np.uint8).reshape(-1, 6); buf[:, 6:8] = vn[used].view(np.uint8)
-            assert len(buf) <= 65535
-            entry['terrain'].append({'v': put(buf), 'nv': len(buf), 'i': put(inv.astype(np.uint16)), 'ni': len(inv),
-                                     'lo': [round(float(x), 3) for x in lo], 'span': [round(float(x), 3) for x in span]})
-            n_tri += len(inv) // 3
+        co, tv = triangles(me)[:2]
+        ground_meshes.insert(0, (co, tv, get(me.vertices, 'normal', np.float32, 3)))
         ev.to_mesh_clear(); o.modifiers.remove(m)
+    for mesh in ground_meshes:
+        for buf, idx, frame in terrain_chunks(*mesh):
+            entry['terrain'].append({'v': put(buf), 'nv': len(buf), 'i': put(idx), 'ni': len(idx), **frame})
+            n_tri += len(idx) // 3
     open(f'{OUT}/tiles/{t}.bin', 'wb').write(data); n_bytes += len(data); manifest['tiles'][t] = entry
     print(f"{t}: {len(entry['chunks'])} building chunks, {len(entry['terrain'])} terrain chunks, {len(data) / 1e6:.1f} MB ({time.time() - t0:.0f}s)", flush=True)
 
 # ---------------- flat layers: land (per photo tile) and rivers ----------------
 blob = b''; land = {}
 me = D.objects['Land'].data; co, tv, _, tp, _ = triangles(me)
-mi = get(me.polygons, 'material_index', np.int32)[tp]; far = None
+mi = get(me.polygons, 'material_index', np.int32)[tp]; far, rings = None, outskirts.shore()
 for i, s in enumerate(D.objects['Land'].material_slots):
     sel = tv[mi == i]
     if not len(sel): continue
     name = 'far' if s.material.name == 'FarLand' else s.material.name[7:]
-    if name == 'far': far = sel
-    b = co[sel.ravel(), :2].astype(np.float32).tobytes(); land[name] = [len(blob) // 8, sel.size]; blob += b
+    b = co[sel.ravel(), :2].astype(np.float32)
+    if name == 'far': far, b = sel, outskirts.far_land(rings, tiles, tile_of).reshape(-1, 2)      # Blender's own fill spills over the sea
+    land[name] = [len(blob) // 8, len(b)]; blob += b.tobytes()
 rco, rtv, *_ = triangles(D.objects['Rivers'].data)
 manifest['flat'] = {'land': land, 'rivers': [len(blob) // 8, rtv.size], 'zLand': 0.4, 'zRivers': 0.45, 'zSea': 0.3}
 open(f'{OUT}/flat.bin', 'wb').write(blob + rco[rtv.ravel(), :2].astype(np.float32).tobytes())
 
 # ---------------- trees: positions, plus the tree models ----------------
-def tree_points(o, attrs=('variant', 'scale', 'rot')):
-    me = o.data; co = get(me.vertices, 'co', np.float32, 3)
-    var, sc, rot = (get(me.attributes[a].data, 'value', np.int32 if a == 'variant' else np.float32) for a in attrs)
-    ok = sc > 0.01; return co[ok], var[ok], sc[ok], rot[ok]
-pc, pv, ps, pr = tree_points(D.objects['Trees']); wc, wv, ws, wr = tree_points(D.objects['Willows'])
 def by_cell(c, v):
     cell = np.floor(c[:, 0] / 190.5).astype(int) * 10007 + np.floor(c[:, 1] / 190.5).astype(int)
     return np.lexsort((v, cell)), cell
 order = by_cell(pc, pv)[0]; pc, pv, ps, pr = (a[order] for a in (pc, pv, ps, pr))
 rec = lambda c, s, r, k: np.column_stack([c, s, r, k]).astype(np.float32)
-pk, wk = rng.random(len(pc)), rng.random(len(wc))      # drawn before adding trees, so the old ones and the filler city keep theirs
-new = outskirts.trees(soups, ground, tiles, np.concatenate([pc[:, :2], wc[:, :2]]).tolist(), len(CLASSES), tile_of, tile_box)
-pc, pv, ps, pr, pk = (np.concatenate(a) for a in zip((pc, pv, ps, pr, pk), new + (outskirts.rng.random(len(new[0])),)))
+pc, pv, ps, pr, pk = (np.concatenate(a) for a in zip((pc, pv, ps, pr, pk), new))
+off_pier = ~np.any([outskirts.inside(pc[:, :2], r) for r in outskirts.BARE], axis=0)          # after every random draw, so the others keep theirs
+print(f'trees off the paved pier: {(~off_pier).sum()}')
+pc, pv, ps, pr, pk = (a[off_pier] for a in (pc, pv, ps, pr, pk))
 order, cell = by_cell(pc, pv); pc, pv, ps, pr, pk, cell = (a[order] for a in (pc, pv, ps, pr, pk, cell))
 groups = []
 for c in np.unique(cell):                      # one record per map cell: start, count per variant, box centre
@@ -237,8 +296,9 @@ dens = N / area.sum(); want = 0.0011 * np.exp(-np.maximum(d, 0) / 1500)
 p, d = p[rng.random(N) < want / dens], None
 n = len(p); yaw = np.round((np.sin(p[:, 0] / 1700) + np.cos(p[:, 1] / 1300)) * 2) * 0.4
 tall = rng.random(n) > 0.96; h = np.where(tall, rng.uniform(18, 45, n), rng.uniform(5, 14, n))
-open(f'{OUT}/sprawl.bin', 'wb').write(np.column_stack([p, yaw, rng.uniform(10, 26, n), rng.uniform(10, 26, n), h, rng.random(n)]).astype(np.float32).tobytes())
-manifest['sprawl'] = n
+boxes = np.column_stack([p, yaw, rng.uniform(10, 26, n), rng.uniform(10, 26, n), h, rng.random(n)])[outskirts.on_land(rings[:1], p)]          # the islands are parks
+open(f'{OUT}/sprawl.bin', 'wb').write(boxes.astype(np.float32).tobytes())
+manifest['sprawl'] = n = len(boxes)
 
 json.dump(manifest, open(f'{OUT}/manifest.json', 'w'), separators=(',', ':'))
 print(f'EXPORT_OK {n_tri} triangles, tiles {n_bytes / 1e6:.0f} MB, {len(pc)} trees, {len(wc)} willows, {n} filler boxes ({time.time() - t0:.0f}s)')

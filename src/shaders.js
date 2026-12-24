@@ -93,7 +93,7 @@ void main(){ vP=uLo+uSpan*aPos; vN=fN=octa(aNor); fA=aFace; gl_Position=uVP*vec4
     `
 in vec3 vP; in vec3 vN; flat in vec3 fN; flat in uvec4 fA;
 uniform sampler2D uPhoto; uniform vec3 uBox; uniform vec4 uWetBox;
-uniform vec3 uPal[33]; uniform vec4 uGrid[11]; uniform vec2 uGloss[11]; uniform vec3 uSolid[18]; uniform vec2 uSolidGloss[18];
+uniform vec3 uPal[33]; uniform vec4 uGrid[11]; uniform vec2 uGloss[11]; uniform vec3 uSolid[40]; uniform vec2 uSolidGloss[40];
 // share of the pixel covered by a stripe of width w in every unit of x; stays smooth however small the pattern gets
 float stripeI(float x,float w){ return floor(x)*w+clamp(fract(x)-.5+w*.5,0.,w); }
 float stripe(float x,float w,float fw){ x=fract(x)+1.; fw=max(fw,1e-4); return clamp((stripeI(x+fw*.5,w)-stripeI(x-fw*.5,w))/fw,0.,1.); }
