@@ -134,6 +134,12 @@ void main(){
       gl=mix(gl*(rA*.6+.7),vec3(.042,.045,.048),smoothstep(.68,.72,r.y));
       float sill=b>0.?stripe(fv+b*.5+.04,.05,wv)*stripe(fu,min(a+.08,1.),wu)*top:0.;   // light sill under each window
       alb=mix(base*dirt*(1.+.35*sill),gl,win); rough=mix(uGloss[cls].x,.06,win); metal=mix(uGloss[cls].y,0.,win); spec=mix(.35,1.,win);
+      if(cls==9&&fA.w==1u&&(vP.x<-1900.||vP.x>1500.||vP.y<-1500.||vP.y>1400.)){   // big sheds outside the race box: metal siding, loading doors, on some a dark band
+        base=seed<.25?vec3(.42,.44,.45):seed<.5?vec3(.66,.65,.60):seed<.75?vec3(.30,.37,.43):vec3(.55,.51,.44);
+        float door=stripe(u/8.5,.4,du/8.5)*smoothstep(.4-dz,.4+dz,z)*(1.-smoothstep(4.2-dz,4.2+dz,z)), band=rB<.5?smoothstep(6.1-dz,6.1+dz,z)*(1.-smoothstep(6.9-dz,6.9+dz,z)):0.;
+        float shade=mix(step(.7,hash(ivec3(floor(u/8.5),0,int(fA.y))).x),.3,smoothstep(.25,.9,du/8.5));
+        alb=mix(base*dirt*(1.-.1*stripe(u/.9,.3,du/.9))*(1.-.22*band),mix(vec3(.07,.075,.08),vec3(.22,.23,.24),shade),door);
+      }
     }
     ao=mix(mix(.55,1.,smoothstep(0.,22.,z)),1.,roof);          // streets are darker near the ground
     vec3 deck=mix(grain(photo,vP),vec3(.262,.238,.202),wet);    // piers sit where the photo only shows flat water
