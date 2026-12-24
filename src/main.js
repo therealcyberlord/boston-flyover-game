@@ -21,6 +21,7 @@ const city = await loadCity($('view'), (part) => {
 let plane,
   wake,
   rings,
+  wasBuilt = true,
   seconds,
   playing = false,
   inside = false,
@@ -127,6 +128,12 @@ function play(dt) {
   const top = city.heightAt(plane.x, plane.y),
     onWater = top < 1 && city.isWater(plane.x, plane.y); // a bridge or pier is not water
   moveWake(wake, plane, onWater ? Math.max(0, 1 - (plane.z - top - CLEARANCE) / 9) : 0, dt);
+
+  const built = city.isBuilt(plane.x + Math.cos(plane.yaw) * 500, plane.y + Math.sin(plane.yaw) * 500); // the edge is in view well before the plane gets there
+  if (!built && wasBuilt)
+    note('Edge of the map', 'Not built yet', 'Only the middle of Boston is modelled in detail so far. Turn around to get back to it.', Infinity);
+  if (built && !wasBuilt) noteTimer = 0;
+  wasBuilt = built;
 
   noteTimer -= dt;
   if (noteTimer < 0) $('note').classList.remove('on');
