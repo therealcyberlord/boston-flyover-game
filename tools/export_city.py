@@ -248,12 +248,19 @@ for t in sorted(tiles):
 blob = b''; land = {}
 me = D.objects['Land'].data; co, tv, _, tp, _ = triangles(me)
 mi = get(me.polygons, 'material_index', np.int32)[tp]; far, rings = None, outskirts.shore()
+land_far = outskirts.far_land(rings, tiles, tile_of)                 # Blender's own fill spills over the sea
+# the photos stop inside the airfield: east of them it takes the neighbouring tile's photo, mirrored by the texture
+EDGE = 17500 * FT; mid = land_far.mean(1)
+field = (mid[:, 0] > EDGE) & outskirts.inside(mid, outskirts.aerodrome())
+west = np.array([tile_of(2 * EDGE - x, y) if f else '' for (x, y), f in zip(mid.tolist(), field)])
+assert set(west[field]) <= {s.material.name[7:] for s in D.objects['Land'].material_slots}
 for i, s in enumerate(D.objects['Land'].material_slots):
     sel = tv[mi == i]
     if not len(sel): continue
     name = 'far' if s.material.name == 'FarLand' else s.material.name[7:]
     b = co[sel.ravel(), :2].astype(np.float32)
-    if name == 'far': far, b = sel, outskirts.far_land(rings, tiles, tile_of).reshape(-1, 2)      # Blender's own fill spills over the sea
+    if name == 'far': far, b = sel, land_far[~field].reshape(-1, 2)
+    else: b = np.concatenate([b, land_far[west == name].reshape(-1, 2)])
     land[name] = [len(blob) // 8, len(b)]; blob += b.tobytes()
 rco, rtv, *_ = triangles(D.objects['Rivers'].data)
 manifest['flat'] = {'land': land, 'rivers': [len(blob) // 8, rtv.size], 'zLand': 0.4, 'zRivers': 0.45, 'zSea': 0.3}
@@ -297,7 +304,8 @@ dens = N / area.sum(); want = 0.0011 * np.exp(-np.maximum(d, 0) / 1500)
 p, d = p[rng.random(N) < want / dens], None
 n = len(p); yaw = np.round((np.sin(p[:, 0] / 1700) + np.cos(p[:, 1] / 1300)) * 2) * 0.4
 tall = rng.random(n) > 0.96; h = np.where(tall, rng.uniform(18, 45, n), rng.uniform(5, 14, n))
-boxes = np.column_stack([p, yaw, rng.uniform(10, 26, n), rng.uniform(10, 26, n), h, rng.random(n)])[outskirts.on_land(rings[:1], p)]          # the islands are parks
+shut = np.any([outskirts.inside(p, r) for r in [outskirts.aerodrome()] + outskirts.parks()], axis=0)      # no houses on the airfield or in parks
+boxes = np.column_stack([p, yaw, rng.uniform(10, 26, n), rng.uniform(10, 26, n), h, rng.random(n)])[outskirts.on_land(rings[:1], p) & ~shut]          # the islands are parks
 open(f'{OUT}/sprawl.bin', 'wb').write(boxes.astype(np.float32).tobytes())
 manifest['sprawl'] = n = len(boxes)
 

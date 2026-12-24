@@ -182,7 +182,7 @@ export async function loadCity(canvas, onProgress, light) {
     inTurn(names, 4, async (n) => addTile(n, await bin(`tiles/${n}.bin`))),
     inTurn(names, 3, async (n) => {
       const b = await pic(n + '.jpg');
-      tilePhotos[n] = texture(PHOTO, gl.SRGB8_ALPHA8, gl.RGBA, b);
+      tilePhotos[n] = texture(PHOTO, gl.SRGB8_ALPHA8, gl.RGBA, b, gl.MIRRORED_REPEAT, gl.MIRRORED_REPEAT);
       b.close();
     }),
     bin('flat.bin').then((b) => (flat = b)),
@@ -560,13 +560,13 @@ export async function loadCity(canvas, onProgress, light) {
   const sharpTexture = async (name) => {
     if (!astc) {
       const b = await image(`sharp/${name}.webp`),
-        t = texture(PHOTO, gl.SRGB8_ALPHA8, gl.RGBA, b);
+        t = texture(PHOTO, gl.SRGB8_ALPHA8, gl.RGBA, b, gl.MIRRORED_REPEAT, gl.MIRRORED_REPEAT);
       b.close();
       return t;
     }
     const b = await (await get(`sharp/${name}.ktx`)).arrayBuffer(),
       [format, , width, height, , , , levels, extra] = new Uint32Array(b, 28, 9), // KTX 1 header
-      t = blank(PHOTO);
+      t = blank(PHOTO, gl.MIRRORED_REPEAT, gl.MIRRORED_REPEAT); // mirrored: the airfield goes on past the last photo
     for (let i = 0, at = 64 + extra; i < levels; i++) {
       const [size] = new Uint32Array(b, at, 1);
       gl.compressedTexImage2D(gl.TEXTURE_2D, i, format, width >> i, height >> i, 0, new Uint8Array(b, at + 4, size));

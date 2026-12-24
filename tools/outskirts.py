@@ -52,6 +52,10 @@ HEAPS = [(17, '548,2826 560,2880 590,2896 640,2888 652,2872 700,2852 722,2846 73
          (8, '246,3590 241,3603 228,3608 215,3603 210,3590 215,3577 228,3572 241,3577'),
          (9, '565,3680 556,3698 535,3705 514,3698 505,3680 514,3662 535,3655 556,3662')]
 
+def aerodrome(): return scene_xy(next(e for e in osm('rest') if e.get('tags', {}).get('aeroway') == 'aerodrome')['geometry'])
+
+def parks(): return [scene_xy(e['geometry']) for e in things() + osm('rest') if e['type'] == 'way' and e.get('tags', {}).get('leisure') == 'park']
+
 def circle(x, y, r, n=16):
     a = np.arange(n) * 2 * math.pi / n
     return np.column_stack([x + r * np.cos(a), y + r * np.sin(a)])
