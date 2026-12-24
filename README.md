@@ -1,7 +1,7 @@
 # Boston Flyover
 
 Fly a seaplane over a 3D model of downtown Boston and pass through ten rings, one above each landmark.
-It runs in the browser.
+It runs in the browser. [What changed in each version](CHANGELOG.md)
 
 ![The welcome screen: a seaplane flying over downtown Boston, with golden rings above the landmarks](docs/welcome.jpg)
 
@@ -87,7 +87,7 @@ flowchart TD
 | `data/photos/` | small ground photos, sky and water mask |
 | `data/sharp/` | sharp ground photos, 3072 px: `.ktx` for chips that read ASTC, `.webp` for the rest |
 | `tools/outskirts.py` | the extra detail outside the ring area, used by `export_city.py` |
-| `tools/spots.json` | trains, trucks, boats and jets: most read off the photos by eye, most boats in the marinas made up |
+| `tools/spots.json` | trains, trucks, boats, jets and some containers, and outlines of fields that must stay free of trees: read off the photos by eye, but most boats in the marinas are made up |
 
 ## Exporting the city again
 
