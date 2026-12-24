@@ -38,6 +38,7 @@ const city = await loadCity(
 let plane,
   wake,
   rings,
+  target, // the ring the arrow points at
   wasBuilt = true,
   seconds,
   playing = false,
@@ -90,6 +91,7 @@ function restart() {
   glide = 1;
   wake = newWake();
   rings = LANDMARKS.map((l) => ({ ...l, z: roofNear(l.x, l.y) + RING + 12, found: false }));
+  target = rings.find((r) => r.name === 'State House'); // gold, in the middle of the first screen
   seconds = 0;
   afloat = false;
   cam.fresh = true;
@@ -418,6 +420,8 @@ function frame(now) {
     plane = menu.plane;
   } else if (playing) play(dt);
   const left = rings.filter((r) => !r.found).sort((a, b) => distance(a) - distance(b));
+  // stays on one ring until another is much closer, so the arrow does not flip between two
+  if (started && (!target || target.found || distance(left[0]) < distance(target) / 3)) target = left[0];
   const VP = city.draw({
     ...(started ? camera(dt) : menu),
     time,
@@ -425,10 +429,10 @@ function frame(now) {
     plane,
     inside: started && inside,
     wake,
-    rings: left.map((r, i) => ({ ...r, near: started ? i === 0 : r.name === 'State House' })), // gold, in the middle of the first screen
+    rings: left.map((r) => ({ ...r, near: r === target })),
   });
   document.body.classList.add('ready'); // fades the picture in
-  if (started) hud(VP, left[0]);
+  if (started) hud(VP, target);
 }
 
 restart();
