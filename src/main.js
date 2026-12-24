@@ -366,7 +366,7 @@ function hud(VP, target) {
 }
 
 // ---------- loop ----------
-const distance = (r) => Math.hypot(r.x - plane.x, r.y - plane.y);
+const distance = (r) => Math.hypot(r.x - plane.x, r.y - plane.y, r.z - plane.z);
 let recent = [],
   before = null, // the last step down: { mean, scale } as they were
   stopped = false,
