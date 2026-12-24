@@ -1,0 +1,148 @@
+// The seaplane and the landmark rings, built from code. Each vertex is position, normal, colour (9 numbers).
+const lin = (h) => [1, 3, 5].map((i) => (parseInt(h.slice(i, i + 2), 16) / 255) ** 2.2);
+const CREAM = lin('#f2e9d8'),
+  RED = lin('#b3261e'),
+  GLASS = lin('#1b2a33'),
+  DARK = lin('#2a2c2e'),
+  STEEL = lin('#9aa1a6');
+
+/** Skin a row of ellipses. axis: 0 = along x, 1 = along y, 2 = along z. sections: [along, centreA, centreB, radiusA, radiusB]. */
+function loft(out, axis, sections, color, n = 14) {
+  const A = (axis + 1) % 3,
+    B = (axis + 2) % 3;
+  const at = ([s, ca, cb, ra, rb], k) => {
+    const t = (k / n) * 2 * Math.PI,
+      p = [],
+      m = [];
+    p[axis] = s;
+    p[A] = ca + Math.cos(t) * ra;
+    p[B] = cb + Math.sin(t) * rb;
+    m[axis] = 0;
+    m[A] = Math.cos(t) / Math.max(ra, 0.02);
+    m[B] = Math.sin(t) / Math.max(rb, 0.02);
+    const l = Math.hypot(...m);
+    return [...p, ...m.map((v) => v / l)];
+  };
+  for (let i = 0; i + 1 < sections.length; i++)
+    for (let k = 0; k < n; k++) {
+      const c = typeof color === 'function' ? color(i, k) : color;
+      const q = [at(sections[i], k), at(sections[i], k + 1), at(sections[i + 1], k + 1), at(sections[i + 1], k)];
+      for (const j of [0, 1, 2, 0, 2, 3]) out.push(...q[j], ...c);
+    }
+}
+
+export function seaplane() {
+  const o = [];
+  // body, nose to the right (+x): [x, y, z, half width, half height]
+  loft(
+    o,
+    0,
+    [
+      [4.3, 0, 0.1, 0.02, 0.02],
+      [4.2, 0, 0.1, 0.55, 0.55],
+      [3.2, 0, 0.12, 0.75, 0.78],
+      [1.9, 0, 0.3, 0.82, 1.0],
+      [-0.9, 0, 0.3, 0.8, 1.0],
+      [-3.2, 0, 0.35, 0.45, 0.6],
+      [-5.6, 0, 0.6, 0.12, 0.28],
+      [-5.7, 0, 0.6, 0.01, 0.02],
+    ],
+    (i, k) => (i === 0 ? DARK : i <= 1 ? RED : (i === 2 || i === 3) && k >= 1 && k <= 5 ? GLASS : k >= 7 && k <= 13 ? RED : CREAM),
+  );
+  const wing = (tip, x, z, r0, r1, h, color) =>
+    loft(
+      o,
+      1,
+      [
+        [-tip, z, x, h * 0.5, r1],
+        [-tip * 0.82, z, x, h, r1 * 1.05],
+        [0, z, x, h, r0],
+        [tip * 0.82, z, x, h, r1 * 1.05],
+        [tip, z, x, h * 0.5, r1],
+      ],
+      color,
+    );
+  wing(7.6, 0.9, 1.38, 0.95, 0.8, 0.11, (i) => (i === 0 || i === 3 ? RED : CREAM)); // main wing, on top of the cabin
+  wing(2.6, -5.0, 0.85, 0.65, 0.45, 0.07, RED); // tailplane
+  loft(
+    o,
+    2,
+    [
+      [0.6, -4.9, 0, 0.8, 0.07],
+      [2.4, -5.35, 0, 0.45, 0.05],
+      [2.5, -5.35, 0, 0.3, 0.02],
+    ],
+    RED,
+  ); // fin
+  for (const s of [-1, 1]) {
+    loft(
+      o,
+      0,
+      [
+        [4.0, s * 1.45, -1.75, 0.03, 0.03],
+        [3.2, s * 1.45, -1.85, 0.32, 0.3],
+        [0.5, s * 1.45, -1.95, 0.38, 0.36],
+        [-3.2, s * 1.45, -1.8, 0.1, 0.12],
+      ],
+      (i, k) => (k < 7 ? CREAM : STEEL),
+    ); // floats
+    for (const x of [2.1, -0.7])
+      loft(
+        o,
+        2,
+        [
+          [-1.8, x, s * 1.45, 0.07, 0.07],
+          [-0.5, x, s * 0.6, 0.07, 0.07],
+        ],
+        STEEL,
+        6,
+      );
+    loft(
+      o,
+      2,
+      [
+        [-0.4, 0.9, s * 0.75, 0.06, 0.06],
+        [1.35, 0.9, s * 3.6, 0.06, 0.06],
+      ],
+      STEEL,
+      6,
+    );
+  }
+  return new Float32Array(o);
+}
+export function propeller() {
+  const o = [];
+  loft(
+    o,
+    0,
+    [
+      [4.42, 0, 0.1, 1.55, 1.55],
+      [4.42, 0, 0.1, 0.01, 0.01],
+    ],
+    STEEL,
+    28,
+  );
+  return new Float32Array(o);
+}
+/** A ring standing upright, facing along x. */
+export function ring(R = 30, r = 1.5, n = 64, m = 10) {
+  const o = [],
+    at = (i, k) => {
+      const a = (i / n) * 2 * Math.PI,
+        b = (k / m) * 2 * Math.PI,
+        c = R + r * Math.cos(b);
+      return [r * Math.sin(b), c * Math.cos(a), c * Math.sin(a), Math.sin(b), Math.cos(b) * Math.cos(a), Math.cos(b) * Math.sin(a), 1, 1, 1];
+    };
+  for (let i = 0; i < n; i++)
+    for (let k = 0; k < m; k++)
+      for (const [d, e] of [
+        [0, 0],
+        [1, 0],
+        [1, 1],
+        [0, 0],
+        [1, 1],
+        [0, 1],
+      ])
+        o.push(...at(i + d, k + e));
+  return new Float32Array(o);
+}
