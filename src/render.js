@@ -31,8 +31,7 @@ const PHOTO = 0,
   WET = 3,
   NEAR = 4,
   FAR = 5; // texture slots
-const MAP = 4096,
-  NEAR_HALF = 700,
+const NEAR_HALF = 700,
   FAR_HALF = 5400;
 const CITY = { x0: -3810, y0: -3810, w: 9144, h: 7620 };
 const WET_W = 1536,
@@ -40,7 +39,9 @@ const WET_W = 1536,
 const TREE_NEAR = 260,
   TREE_MID = 950; // metres: full trees, then light ones, then blobs
 
-export async function loadCity(canvas, onProgress) {
+/** light: smaller photos and shadow maps, so a tablet or phone does not run out of graphics memory. */
+export async function loadCity(canvas, onProgress, light) {
+  const MAP = light ? 2048 : 4096;
   const gl = canvas.getContext('webgl2', { antialias: true, alpha: false, powerPreference: 'high-performance' });
   const provoking = gl?.getExtension('WEBGL_provoking_vertex');
   if (!provoking) throw new Error('This browser cannot draw the city. Please try a current Chrome, Edge, Firefox or Safari.');
@@ -116,12 +117,14 @@ export async function loadCity(canvas, onProgress) {
     onProgress(++done / total);
     return b;
   };
-  const pic = async (p) => {
+  const pic = async (p, size) => {
     // rows bottom-up, so v grows to the north
     const b = await createImageBitmap(await (await get('photos/' + p)).blob(), {
       imageOrientation: 'flipY',
       colorSpaceConversion: 'none',
       premultiplyAlpha: 'none',
+      resizeWidth: size,
+      resizeHeight: size,
     });
     onProgress(++done / total);
     return b;
@@ -168,7 +171,7 @@ export async function loadCity(canvas, onProgress) {
   await Promise.all([
     inTurn(names, 4, async (n) => addTile(n, await bin(`tiles/${n}.bin`))),
     inTurn(names, 3, async (n) => {
-      const b = await pic(n + '.jpg');
+      const b = await pic(n + '.jpg', light ? 1536 : undefined);
       tilePhotos[n] = texture(PHOTO, gl.SRGB8_ALPHA8, gl.RGBA, b);
       b.close();
     }),

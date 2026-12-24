@@ -10,9 +10,13 @@ const RING = 30,
 const stillMenu = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
-const city = await loadCity($('view'), (part) => {
-  $('bar').style.width = `${part * 100}%`;
-}).catch((e) => {
+const city = await loadCity(
+  $('view'),
+  (part) => {
+    $('bar').style.width = `${part * 100}%`;
+  },
+  matchMedia('(pointer: coarse)').matches,
+).catch((e) => {
   $('goText').textContent = 'Could not start';
   $('lead').textContent = e.message;
   throw e;
