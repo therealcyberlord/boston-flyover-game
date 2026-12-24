@@ -79,7 +79,17 @@ h1 {
   font-size: clamp(15px, 2.2vh, 19px);
   text-wrap: balance;
 }
-#go {
+.buttons {
+  display: flex;
+  gap: 14px;
+}
+body:not(.settings) .opt,
+.settings #menu > :not(.opt) {
+  display: none;
+}
+#go,
+#done,
+#settings {
   position: relative;
   overflow: hidden;
   min-width: 220px;
@@ -94,7 +104,14 @@ h1 {
   font-weight: 600;
   cursor: pointer;
 }
-#go:hover:enabled {
+#settings {
+  min-width: 150px;
+  padding: 10px 28px;
+  border: 2px solid rgb(244 236 220 / 0.7);
+  background: rgb(15 32 41 / 0.45);
+}
+#go:hover:enabled,
+#done:hover {
   background: #cb2f26;
 }
 #go:disabled {
@@ -130,21 +147,56 @@ h1 {
 body:not(.paused) .more {
   display: none;
 }
-.uncap {
-  flex-wrap: nowrap;
+.rows {
+  align-self: stretch;
+  max-width: 500px;
+}
+.rows label {
+  display: flex;
   align-items: center;
-  gap: 10px;
+  justify-content: space-between;
+  gap: 24px;
+  min-height: 48px;
+  padding: 12px 0;
+  border-top: 1px solid rgb(244 236 220 / 0.22);
+  font-size: 19px;
+  font-weight: 600;
   cursor: pointer;
 }
-.uncap input {
-  flex: none;
-  width: 18px;
-  height: 18px;
-  accent-color: var(--gold);
-}
-.uncap small {
+.rows small {
   display: block;
-  font-size: 0.85em;
+  color: #dcd5c7;
+  font-size: 14px;
+  font-weight: 400;
+}
+.rows input {
+  appearance: none;
+  flex: none;
+  position: relative;
+  width: 52px;
+  height: 30px;
+  border: 2px solid rgb(244 236 220 / 0.7);
+  border-radius: 15px;
+  background: rgb(15 32 41 / 0.5);
+  cursor: pointer;
+}
+.rows input::after {
+  content: '';
+  position: absolute;
+  left: 3px;
+  top: 3px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--cream);
+}
+.rows input:checked {
+  border-color: var(--gold);
+  background: var(--gold);
+}
+.rows input:checked::after {
+  left: 25px;
+  background: var(--ink);
 }
 kbd {
   display: inline-block;
@@ -188,6 +240,19 @@ a {
     max-width: none;
     text-align: left;
   }
+  .settings #menu {
+    background: linear-gradient(0deg, rgb(15 32 41 / 0.96) 0, rgb(15 32 41 / 0.92) 40%, rgb(15 32 41 / 0) 66%);
+  }
+  .paused #go {
+    min-width: 0; /* so Settings fits beside it on a phone */
+  }
+  #done {
+    align-self: stretch;
+    max-width: 500px; /* as wide as the rows */
+  }
+  .rows label {
+    font-size: 18px;
+  }
 }
 @media (max-height: 500px) {
   #menu {
@@ -195,6 +260,12 @@ a {
   }
   h1 {
     font-size: 52px;
+  }
+  .settings #menu {
+    background: linear-gradient(90deg, rgb(15 32 41 / 0.92) 60%, rgb(15 32 41 / 0));
+  }
+  .rows label {
+    padding: 6px 0;
   }
   #lead {
     display: none;
@@ -209,7 +280,8 @@ a {
   }
 }
 @media (prefers-reduced-motion: no-preference) {
-  h1 {
+  /* not when paused: it would replay each time the settings open or close */
+  body:not(.paused) h1 {
     animation: rise 1.2s 0.3s cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
   }
 }
@@ -348,9 +420,6 @@ a {
   }
   .fingers {
     display: flex;
-  }
-  .uncap {
-    min-height: 44px;
   }
   body:not(.menu) {
     touch-action: none;

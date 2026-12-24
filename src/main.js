@@ -36,7 +36,6 @@ let plane,
   glide = 1, // 0..1 along that glide
   time = 0, // stands still while paused
   inside = false,
-  soundOn = true,
   afloat = false,
   noteTimer = 0,
   scale = 1;
@@ -91,11 +90,8 @@ function restart() {
 // ---------- keys, mouse, menu ----------
 const FLY = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'ShiftLeft', 'ShiftRight'];
 const PRESS = {
-  Escape: () => setPlaying(!playing),
-  KeyM: () => {
-    soundOn = !soundOn;
-    playSound();
-  },
+  Escape: () => (document.body.classList.contains('settings') ? showSettings(false) : setPlaying(!playing)),
+  KeyM: () => $('sound').click(),
   KeyC: () => {
     inside = !inside;
     cam.fresh = true;
@@ -162,7 +158,7 @@ document.addEventListener('visibilitychange', () => document.hidden && playing &
 const music = $('music');
 let audio, sound; // made on the first Fly: browsers only allow sound after a press
 function playSound() {
-  if (playing && soundOn) {
+  if (playing && $('sound').checked) {
     audio.resume();
     music.play();
   } else {
@@ -191,13 +187,20 @@ function setPlaying(on) {
   keys.clear();
   document.body.classList.toggle('menu', !on);
   // blur whatever has focus: Space, the fly-fast key, would also tick a focused box
-  if (on) document.activeElement.blur();
-  else {
+  if (on) {
+    document.activeElement.blur();
+    document.body.classList.remove('settings');
+  } else {
     document.body.classList.add('paused');
     $('goText').textContent = 'Keep flying';
     if (!coarse) $('go').focus();
   }
   playSound();
+}
+
+function showSettings(on) {
+  document.body.classList.toggle('settings', on);
+  if (!coarse) $(on ? 'uncapped' : 'settings').focus();
 }
 
 function note(title, small, text, time) {
@@ -377,10 +380,15 @@ function keepSmooth(ms) {
     scale = Math.max(0.5, scale * Math.max(0.7, Math.sqrt(15 / mean)));
   }
 }
+for (const box of document.querySelectorAll('#menu input')) {
+  const key = `flyover-${box.id}`,
+    saved = localStorage.getItem(key);
+  if (saved) box.checked = saved === 'true';
+  box.addEventListener('change', () => localStorage.setItem(key, box.checked));
+}
+$('sound').addEventListener('change', playSound);
 const uncapped = $('uncapped');
-uncapped.checked = localStorage.getItem('flyover-uncapped') === 'true';
 uncapped.addEventListener('change', () => {
-  localStorage.setItem('flyover-uncapped', uncapped.checked);
   recent = []; // gaps and the last step from the other setting do not compare
   before = null;
 });
@@ -412,6 +420,8 @@ function frame(now) {
 
 restart();
 $('go').addEventListener('click', () => setPlaying(true));
+$('settings').addEventListener('click', () => showSettings(true));
+$('done').addEventListener('click', () => showSettings(false));
 $('go').disabled = false;
 $('goText').textContent = 'Fly';
 if (!coarse) $('go').focus();

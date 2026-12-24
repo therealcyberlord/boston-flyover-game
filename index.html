@@ -41,7 +41,10 @@
     <main id="menu">
       <h1>Boston<br />Flyover</h1>
       <p id="lead">Fly a seaplane through ten golden rings, one above each landmark. Any order, or just wander.</p>
-      <button id="go" disabled><span id="goText">Loading the city</span><i id="bar"></i></button>
+      <div class="buttons">
+        <button id="go" disabled><span id="goText">Loading the city</span><i id="bar"></i></button>
+        <button id="settings" class="more">Settings</button>
+      </div>
       <ul class="how keys" aria-label="Keyboard controls">
         <li><kbd>W</kbd><kbd>S</kbd> climb, dive</li>
         <li><kbd>A</kbd><kbd>D</kbd> turn</li>
@@ -57,10 +60,18 @@
         <li>Hold Fast or Slow</li>
         <li>Drag to look around</li>
       </ul>
-      <label class="how more uncap">
-        <input id="uncapped" type="checkbox" />
-        <span>Uncapped frame rate<small>For screens faster than 60 Hz.</small></span>
-      </label>
+      <h1 class="opt">Settings</h1>
+      <div class="opt rows">
+        <label>
+          <span>Uncapped frame rate<small>For screens faster than 60 Hz</small></span>
+          <input id="uncapped" type="checkbox" />
+        </label>
+        <label>
+          <span>Sound<small>Music, engine and splashes</small></span>
+          <input id="sound" type="checkbox" checked />
+        </label>
+      </div>
+      <button id="done" class="opt">Done</button>
       <footer>
         Music: ‘Clear Skies’ by Scott Buckley – released under CC-BY 4.0. <a href="https://www.scottbuckley.com.au">www.scottbuckley.com.au</a><br />
         Buildings, terrain and aerial photos: City of Boston 3D model (PDDL). Other map data: ©
