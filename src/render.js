@@ -24,6 +24,7 @@ const WALLS = {
   granite: ['#aaa8a1 #9a988f #b7b4aa', 2.8, 4.2, 0.42, 0.56, 0.75, 0],
   gold: ['#e0b04e #e0b04e #e0b04e', 1, 1, 0, 0, 0.24, 1],
   concrete: ['#d6d4ce #cfcdc6 #dcdad4', 3, 3.5, 0, 0, 0.8, 0],
+  wood: ['#d8d2c2 #a3b1b5 #c9b98c', 2.4, 2.9, 0.4, 0.5, 0.7, 0],
 };
 const PHOTO = 0,
   SKY = 1,

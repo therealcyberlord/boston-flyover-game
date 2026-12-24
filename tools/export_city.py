@@ -7,11 +7,14 @@ Every face-level value is read from the triangle's FIRST vertex (flat shading), 
 """
 import bpy, sys, os, json, math, time
 import numpy as np
+sys.dont_write_bytecode = True
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import outskirts
 
 OUT = os.path.join(sys.argv[sys.argv.index('--') + 1], 'data')
 os.makedirs(OUT + '/tiles', exist_ok=True)
-CLASSES = ['glass', 'office', 'brick', 'brownstone', 'limestone', 'mirror', 'pru', 'granite', 'gold', 'concrete']
-SOLID = 10                                    # class ids from here on are plain colours, listed in the manifest
+CLASSES = ['glass', 'office', 'brick', 'brownstone', 'limestone', 'mirror', 'pru', 'granite', 'gold', 'concrete', 'wood']
+SOLID = 11                                    # class ids from here on are plain colours, listed in the manifest
 FT = 0.3048006096012192
 CELL = 381.0                                  # chunk size in metres: a quarter of a photo tile
 TERRAIN_KEEP = 0.16                           # share of terrain triangles kept
@@ -134,7 +137,13 @@ for o in D.objects:
 
 n_tri = n_bytes = 0
 terrain = {o.name.split('_', 1)[1]: o for o in D.objects if o.name.startswith('Terrain_')}
-for t in sorted(set(soups) | set(terrain)):
+tiles = set(soups) | set(terrain)
+assert len(tiles) == 28
+ground = outskirts.Ground(terrain)
+outskirts.reclass(soups, CLASSES, tile_of)
+outskirts.buildings(soups, ground, tiles, CLASSES, tile_of)
+outskirts.landmarks(ground, solid, lin, C['Granite'], add_solid, tile_of)
+for t in sorted(tiles):
     data = bytearray()
     def put(arr):                             # append, padded to 4 bytes; returns where it starts
         at = len(data); data.extend(arr.tobytes()); data.extend(b'\0' * (-len(data) % 4)); return at
@@ -193,15 +202,21 @@ def tree_points(o, attrs=('variant', 'scale', 'rot')):
     var, sc, rot = (get(me.attributes[a].data, 'value', np.int32 if a == 'variant' else np.float32) for a in attrs)
     ok = sc > 0.01; return co[ok], var[ok], sc[ok], rot[ok]
 pc, pv, ps, pr = tree_points(D.objects['Trees']); wc, wv, ws, wr = tree_points(D.objects['Willows'])
-cell = np.floor(pc[:, 0] / 190.5).astype(int) * 10007 + np.floor(pc[:, 1] / 190.5).astype(int)
-order = np.lexsort((pv, cell)); pc, pv, ps, pr, cell = (a[order] for a in (pc, pv, ps, pr, cell))
-rec = lambda c, s, r: np.column_stack([c, s, r, rng.random(len(c))]).astype(np.float32)
+def by_cell(c, v):
+    cell = np.floor(c[:, 0] / 190.5).astype(int) * 10007 + np.floor(c[:, 1] / 190.5).astype(int)
+    return np.lexsort((v, cell)), cell
+order = by_cell(pc, pv)[0]; pc, pv, ps, pr = (a[order] for a in (pc, pv, ps, pr))
+rec = lambda c, s, r, k: np.column_stack([c, s, r, k]).astype(np.float32)
+pk, wk = rng.random(len(pc)), rng.random(len(wc))      # drawn before adding trees, so the old ones and the filler city keep theirs
+new = outskirts.trees(soups, ground, tiles, np.concatenate([pc[:, :2], wc[:, :2]]).tolist(), len(CLASSES), tile_of, tile_box)
+pc, pv, ps, pr, pk = (np.concatenate(a) for a in zip((pc, pv, ps, pr, pk), new + (outskirts.rng.random(len(new[0])),)))
+order, cell = by_cell(pc, pv); pc, pv, ps, pr, pk, cell = (a[order] for a in (pc, pv, ps, pr, pk, cell))
 groups = []
 for c in np.unique(cell):                      # one record per map cell: start, count per variant, box centre
     i = np.flatnonzero(cell == c); p = pc[i]; mid = (p.min(0) + p.max(0)) / 2
     groups.append([int(i[0]), [int((pv[i] == k).sum()) for k in range(4)], [round(float(x), 1) for x in mid], round(float(np.linalg.norm(p - mid, axis=1).max() + 14), 1)])
 worder = np.argsort(wv, kind='stable')
-open(f'{OUT}/trees.bin', 'wb').write(rec(pc, ps, pr).tobytes() + rec(wc, ws, wr)[worder].tobytes())
+open(f'{OUT}/trees.bin', 'wb').write(rec(pc, ps, pr, pk).tobytes() + rec(wc, ws, wr, wk)[worder].tobytes())
 models = []; blob = b''
 for name in [f'TreeVariants{i}' for i in range(4)] + [f'WillowVariants{i}' for i in range(2)]:
     me = D.objects[name].data; co, tv, _, tp, _ = triangles(me); vn = get(me.vertices, 'normal', np.float32, 3)

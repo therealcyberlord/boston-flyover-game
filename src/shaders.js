@@ -93,7 +93,7 @@ void main(){ vP=uLo+uSpan*aPos; vN=fN=octa(aNor); fA=aFace; gl_Position=uVP*vec4
     `
 in vec3 vP; in vec3 vN; flat in vec3 fN; flat in uvec4 fA;
 uniform sampler2D uPhoto; uniform vec3 uBox; uniform vec4 uWetBox;
-uniform vec3 uPal[30]; uniform vec4 uGrid[10]; uniform vec2 uGloss[10]; uniform vec3 uSolid[16]; uniform vec2 uSolidGloss[16];
+uniform vec3 uPal[33]; uniform vec4 uGrid[11]; uniform vec2 uGloss[11]; uniform vec3 uSolid[18]; uniform vec2 uSolidGloss[18];
 // share of the pixel covered by a stripe of width w in every unit of x; stays smooth however small the pattern gets
 float stripeI(float x,float w){ return floor(x)*w+clamp(fract(x)-.5+w*.5,0.,w); }
 float stripe(float x,float w,float fw){ x=fract(x)+1.; fw=max(fw,1e-4); return clamp((stripeI(x+fw*.5,w)-stripeI(x-fw*.5,w))/fw,0.,1.); }
@@ -106,9 +106,9 @@ void main(){
   float du=fwidth(u), dz=fwidth(z);
   vec3 photo=texture(uPhoto,(vP.xy-uBox.xy)*uBox.z).rgb; float wet=texture(uWet,(vP.xy-uWetBox.xy)*uWetBox.zw).r;
   vec3 alb; float rough=.8, metal=0., spec=.4, ao=1.;
-  if(cls>=10){
-    alb=uSolid[cls-10]; rough=uSolidGloss[cls-10].x; metal=uSolidGloss[cls-10].y;
-    if(cls>14) alb=mix(vec3(.044,.112,.024),alb*(.5+.9*n2(vP.xy*9.)),smoothstep(.40,.56,n2(vP.xy*2.3+7.)));   // flower beds
+  if(cls>=11){
+    alb=uSolid[cls-11]; rough=uSolidGloss[cls-11].x; metal=uSolidGloss[cls-11].y;
+    if(cls>15&&cls<22) alb=mix(vec3(.044,.112,.024),alb*(.5+.9*n2(vP.xy*9.)),smoothstep(.40,.56,n2(vP.xy*2.3+7.)));   // flower beds
   } else if(cls==8){ alb=uPal[24]; metal=1.; rough=.24; }
   else {
     float roof=smoothstep(.55,.75,abs(gn.z));
@@ -116,6 +116,7 @@ void main(){
     vec3 base=uPal[cls*3+(seed<.34?0:seed<.67?1:2)];
     bool curtain=cls==0||cls==5;
     float rA=fract(seed*13.7), rB=fract(seed*29.3), rC=fract(seed*7.1);
+    if(cls==10) base*=(.55+.6*rA)*(1.-.22*stripe(z/.2,.25,dz/.2));   // painted boards: every house its own shade
     if(!curtain){ ws*=rA*.5+.8; fh*=rB*.18+.92; a=min(a*(rC*.6+.75),.9); if(cls==1&&rC>.8) a=.96; }
     float fu=u/ws, fv=z/fh, wu=du/ws, wv=dz/fh;
     vec2 r=mix(hash(ivec3(floor(fu),floor(fv),int(fA.y))),vec2(.5),smoothstep(.25,.9,max(wu,wv)));

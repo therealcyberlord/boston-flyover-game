@@ -86,7 +86,7 @@ flowchart TD
 
 ## Exporting the city again
 
-Only needed if the Blender scene changes. `$SCENE` is the folder with `city/boston_park.blend` and `bpda/`.
+Only needed if the Blender scene changes. `$SCENE` is the folder with `city/boston_park.blend`, `bpda/` and `mapdata/`.
 That folder is not in this repo. The photo steps use `sips`, so they need a Mac.
 
 ```bash
@@ -106,5 +106,5 @@ sh tools/export_ktx.sh
 
 - Music: 'Clear Skies' by Scott Buckley – released under CC-BY 4.0. www.scottbuckley.com.au
 - Sound effects: made by the game itself
-- Buildings, terrain and aerial photos: City of Boston 3D model and 2023 orthophotos (PDDL)
-- Cambridge buildings, land outline, park trees: © OpenStreetMap contributors (ODbL), https://www.openstreetmap.org/copyright
+- Buildings, terrain, aerial photos and street trees: City of Boston 3D model, 2023 orthophotos and tree list (PDDL)
+- Buildings and trees outside Boston, land outline, park trees: © OpenStreetMap contributors (ODbL), https://www.openstreetmap.org/copyright
