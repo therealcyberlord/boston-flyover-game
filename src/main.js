@@ -377,8 +377,9 @@ function keepSmooth(ms) {
 }
 function frame(now) {
   requestAnimationFrame(frame);
-  const ms = now - last,
-    dt = playing || !started ? Math.min(ms / 1000, 0.1) : 0; // paused: nothing moves
+  const ms = now - last;
+  if (ms < 10) return; // 120 Hz screens: every second refresh, because a steady 60 looks smoother than an uneven 90
+  const dt = playing || !started ? Math.min(ms / 1000, 0.1) : 0; // paused: nothing moves
   last = now;
   time += dt;
   keepSmooth(ms);
