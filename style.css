@@ -505,6 +505,10 @@ a {
   #stick {
     left: 16px;
   }
+  #score i {
+    display: inline;
+    margin-right: 12px;
+  }
   #gauges,
   #speeds,
   #touch nav {

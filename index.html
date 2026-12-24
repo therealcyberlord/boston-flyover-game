@@ -15,7 +15,10 @@
     <canvas id="view" aria-label="3D view of Boston"></canvas>
 
     <div id="hud">
-      <div id="score"><b id="found">0</b><span> of 10 landmarks</span><i id="clock">0:00</i></div>
+      <div id="score">
+        <b id="found">0</b><span> of 10 landmarks</span>
+        <div><i id="clock">0:00</i><i id="fps"></i></div>
+      </div>
       <div id="gauges">
         <div><b id="alt">0</b><span>m high</span></div>
         <div><b id="speed">0</b><span>km/h</span></div>
@@ -62,6 +65,10 @@
       </ul>
       <h1 class="opt">Settings</h1>
       <div class="opt rows">
+        <label>
+          <span>Show frame rate<small>A small number by the clock</small></span>
+          <input id="rate" type="checkbox" />
+        </label>
         <label>
           <span>Uncapped frame rate<small>For screens faster than 60 Hz</small></span>
           <input id="uncapped" type="checkbox" />

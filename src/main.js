@@ -200,7 +200,7 @@ function setPlaying(on) {
 
 function showSettings(on) {
   document.body.classList.toggle('settings', on);
-  if (!coarse) $(on ? 'uncapped' : 'settings').focus();
+  if (!coarse) $(on ? 'rate' : 'settings').focus();
 }
 
 function note(title, small, text, time) {
@@ -392,12 +392,20 @@ uncapped.addEventListener('change', () => {
   recent = []; // gaps and the last step from the other setting do not compare
   before = null;
 });
+let drawn = 0,
+  since = last;
 function frame(now) {
   requestAnimationFrame(frame);
   const ms = now - last;
   if (ms < 10 && !uncapped.checked) return; // 120 Hz screens: every second refresh, because a steady 60 looks smoother than an uneven 90
   const dt = playing || !started ? Math.min(ms / 1000, 0.1) : 0; // paused: nothing moves
   last = now;
+  drawn++;
+  if (now - since >= 500) {
+    $('fps').textContent = $('rate').checked ? `${Math.round((drawn * 1000) / (now - since))} fps` : '';
+    drawn = 0;
+    since = now;
+  }
   time += dt;
   keepSmooth(ms);
   if (!started) {
