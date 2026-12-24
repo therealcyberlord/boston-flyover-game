@@ -19,7 +19,11 @@ export const newPlane = (x, y, z, yaw, speed = SPEED.cruise) => ({
 });
 
 const ease = (now, goal, rate, dt) => goal + (now - goal) * Math.exp(-rate * dt);
-const angleTo = (from, to) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
+/** The turn, -1..1, that brings the plane round to a point: full at first, easing off as the nose gets there. */
+export function turnTo(p, x, y) {
+  const off = Math.atan2(y - p.y, x - p.x) - p.yaw;
+  return Math.max(-1, Math.min(1, 2 * Math.atan2(Math.sin(off), Math.cos(off))));
+}
 
 /** Move the plane by dt seconds. input: { turn: -1..1 (left is +), climb: -1..1, boost, slow }. Returns true on a crash. */
 export function fly(p, input, dt, heightAt) {
@@ -31,8 +35,7 @@ export function fly(p, input, dt, heightAt) {
 function step(p, input, dt, heightAt) {
   let { turn, climb } = input;
   if (p.x < AREA.x0 || p.x > AREA.x1 || p.y < AREA.y0 || p.y > AREA.y1) {
-    const home = angleTo(p.yaw, Math.atan2(-p.y, 700 - p.x)); // past the edge of the model: steer back by itself
-    turn = Math.max(-1, Math.min(1, home * 2));
+    turn = turnTo(p, 700, 0); // past the edge of the model: steer back by itself
   }
   p.turn = ease(p.turn, turn, 3.5, dt);
   p.yaw += p.turn * 0.85 * dt;

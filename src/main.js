@@ -1,6 +1,6 @@
 // The game: keys, camera, rings and the numbers on screen.
 import { loadCity } from './render.js';
-import { fly, newPlane, CLEARANCE, SPEED } from './flight.js';
+import { fly, newPlane, turnTo, CLEARANCE, SPEED } from './flight.js';
 import { newWake, moveWake } from './wake.js';
 import { newSound } from './sound.js';
 import { LANDMARKS } from './landmarks.js';
@@ -227,8 +227,10 @@ function note(title, small, text, time) {
 // ---------- one step of the game ----------
 function play(dt) {
   const on = (...codes) => codes.some((k) => keys.has(k));
+  // for the first two seconds the plane turns to the first ring by itself, unless the player steers
+  const lead = seconds < 2 ? turnTo(plane, target.x, target.y) : 0;
   const input = {
-    turn: on('KeyA', 'ArrowLeft') - on('KeyD', 'ArrowRight') || -stick.x * Math.abs(stick.x), // squared: gentle near the middle
+    turn: on('KeyA', 'ArrowLeft') - on('KeyD', 'ArrowRight') || -stick.x * Math.abs(stick.x) || lead, // squared: gentle near the middle
     climb: on('KeyW', 'ArrowUp') - on('KeyS', 'ArrowDown') || stick.y * Math.abs(stick.y),
     boost: on('Space'),
     slow: on('ShiftLeft', 'ShiftRight'),
