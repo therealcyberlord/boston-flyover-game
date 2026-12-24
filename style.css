@@ -242,6 +242,89 @@ a {
   margin-top: 6px;
   font-size: 15px;
 }
+/* touch screens: thumb stick on the left, speed on the right */
+#touch,
+.fingers {
+  display: none;
+}
+@media (pointer: coarse) {
+  .keys {
+    display: none;
+  }
+  .fingers {
+    display: grid;
+  }
+  body:not(.menu) {
+    touch-action: none;
+  }
+  body:not(.menu) #touch {
+    display: block;
+  }
+  #gauges {
+    bottom: 128px;
+  }
+  #note {
+    top: 104px;
+    bottom: auto;
+  }
+}
+#touch {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+#touch button {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid rgb(244 236 220 / 0.35);
+  border-radius: 4px;
+  background: rgb(15 32 41 / 0.55);
+  color: var(--cream);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+}
+#touch button:active {
+  background: var(--brick);
+}
+#touch nav {
+  position: fixed;
+  top: 22px;
+  right: 28px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  max-width: calc(100% - 250px);
+}
+#speeds {
+  position: fixed;
+  right: 28px;
+  bottom: 28px;
+  display: flex;
+  gap: 12px;
+}
+#touch #speeds button {
+  width: 84px;
+  height: 84px;
+  border-radius: 50%;
+}
+#stick {
+  position: fixed;
+  left: 28px;
+  bottom: 28px;
+  width: 150px;
+  height: 150px;
+  border: 1px solid rgb(244 236 220 / 0.35);
+  border-radius: 50%;
+  background: rgb(15 32 41 / 0.4);
+}
+#stick i {
+  position: absolute;
+  inset: 45px;
+  border-radius: 50%;
+  background: rgb(244 236 220 / 0.85);
+}
 #flash {
   position: fixed;
   inset: 0;
@@ -255,6 +338,38 @@ a {
   }
   dl div {
     grid-template-columns: 160px 1fr;
+  }
+  #score,
+  #note,
+  #stick {
+    left: 16px;
+  }
+  #gauges,
+  #speeds,
+  #touch nav {
+    right: 16px;
+  }
+  /* one row under the score, and the note under that */
+  #touch nav {
+    top: 100px;
+    max-width: none;
+  }
+  #touch nav button {
+    padding: 0 12px;
+  }
+  #note {
+    margin-top: 48px; /* not top: without touch the note sits at the bottom */
+  }
+  #stick {
+    width: 120px;
+    height: 120px;
+  }
+  #stick i {
+    inset: 36px;
+  }
+  #touch #speeds button {
+    width: 68px;
+    height: 68px;
   }
 }
 @media (max-height: 760px) {

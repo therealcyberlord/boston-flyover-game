@@ -28,13 +28,35 @@
         <p id="noteText"></p>
       </div>
     </div>
+    <div id="touch">
+      <nav>
+        <button data-tap="KeyR">Start over</button><button data-tap="KeyM">Sound</button><button data-tap="KeyC">View</button
+        ><button data-tap="Escape">Pause</button>
+      </nav>
+      <div id="stick"><i></i></div>
+      <div id="speeds"><button data-hold="ShiftLeft">Slow</button><button data-hold="Space">Fast</button></div>
+    </div>
     <div id="flash"></div>
 
     <main id="menu">
       <h1>Boston<br />Flyover</h1>
       <p id="lead">Take a seaplane over the city and fly through ten golden rings, one above each landmark. Any order. Or just wander.</p>
       <button id="go" disabled><span id="goText">Loading the city</span><i id="bar"></i></button>
-      <dl>
+      <dl class="fingers">
+        <div>
+          <dt>left stick</dt>
+          <dd>turn, climb, dive</dd>
+        </div>
+        <div>
+          <dt>hold Fast or Slow</dt>
+          <dd>change speed</dd>
+        </div>
+        <div>
+          <dt>drag the view</dt>
+          <dd>look around</dd>
+        </div>
+      </dl>
+      <dl class="keys">
         <div>
           <dt><kbd>W</kbd><kbd>S</kbd> or <kbd>↑</kbd><kbd>↓</kbd></dt>
           <dd>climb, dive</dd>
@@ -61,7 +83,7 @@
         </div>
         <div>
           <dt><kbd>M</kbd></dt>
-          <dd>music on or off</dd>
+          <dd>sound on or off</dd>
         </div>
         <div>
           <dt><kbd>R</kbd></dt>

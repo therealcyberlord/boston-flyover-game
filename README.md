@@ -9,7 +9,9 @@ It uses the same city, sun and sky as the Boston fly-over film, drawn live in th
 npm start
 ```
 
-Then open http://localhost:8770. It needs a keyboard and a current Chrome, Edge, Firefox or Safari, and loads about 110 MB.
+Then open http://localhost:8770. It works with a keyboard or a touch screen in a current Chrome, Edge, Firefox or Safari, and loads about 110 MB.
+Tablets and phones get lighter photos and on-screen controls (stick, Slow, Fast, and buttons at the top).
+While `npm start` is running, another device on the same Wi-Fi can open `http://<this computer's address>:8770`.
 
 | Key | Does |
 | --- | --- |

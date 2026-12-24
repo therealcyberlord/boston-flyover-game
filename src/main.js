@@ -29,7 +29,9 @@ let plane,
   noteTimer = 0,
   scale = 1;
 const keys = new Set(),
-  orbit = { yaw: 0, pitch: 0, held: false };
+  orbit = { yaw: 0, pitch: 0 },
+  stick = { x: 0, y: 0 };
+let looking = null; // where the mouse or finger that is looking around was last
 const cam = { yaw: 0, pitch: 0, roll: 0, fov: 1, fresh: true };
 
 function roofNear(x, y) {
@@ -72,19 +74,51 @@ addEventListener('keydown', (e) => {
 addEventListener('keyup', (e) => keys.delete(e.code));
 addEventListener('blur', () => keys.clear());
 
+/** Not 'lostpointercapture': an iPad skips it when two fingers are down. */
+const onLift = (el, job) => ['pointerup', 'pointercancel'].forEach((type) => el.addEventListener(type, job));
+
 const view = $('view');
 view.addEventListener('pointerdown', (e) => {
-  orbit.held = true;
+  looking = { id: e.pointerId, x: e.clientX, y: e.clientY };
   view.setPointerCapture(e.pointerId);
 });
-view.addEventListener('lostpointercapture', () => {
-  orbit.held = false;
+onLift(view, (e) => {
+  if (looking?.id === e.pointerId) looking = null;
 });
 view.addEventListener('pointermove', (e) => {
-  if (!orbit.held) return;
-  orbit.yaw -= e.movementX * 0.005;
-  orbit.pitch = Math.max(-1, Math.min(0.6, orbit.pitch - e.movementY * 0.004));
+  if (looking?.id !== e.pointerId) return;
+  orbit.yaw -= (e.clientX - looking.x) * 0.005;
+  orbit.pitch = Math.max(-1, Math.min(0.6, orbit.pitch - (e.clientY - looking.y) * 0.004));
+  looking = { id: e.pointerId, x: e.clientX, y: e.clientY };
 });
+
+const base = $('stick');
+function push(x, y) {
+  const far = Math.max(1, Math.hypot(x, y));
+  stick.x = x / far;
+  stick.y = y / far;
+  base.firstElementChild.style.transform = `translate(${stick.x * 75}%,${stick.y * -75}%)`;
+}
+function follow(e) {
+  const { left, top, width } = base.getBoundingClientRect();
+  push(((e.clientX - left) / width) * 2 - 1, 1 - ((e.clientY - top) / width) * 2);
+}
+base.addEventListener('pointerdown', (e) => {
+  base.setPointerCapture(e.pointerId);
+  follow(e);
+});
+base.addEventListener('pointermove', (e) => base.hasPointerCapture(e.pointerId) && follow(e));
+onLift(base, () => push(0, 0));
+for (const b of document.querySelectorAll('[data-hold]')) {
+  b.addEventListener('pointerdown', (e) => {
+    b.setPointerCapture(e.pointerId);
+    keys.add(b.dataset.hold);
+  });
+  onLift(b, () => keys.delete(b.dataset.hold));
+}
+// not 'click': a phone sends no click while another finger is on the stick
+for (const b of document.querySelectorAll('[data-tap]')) b.addEventListener('pointerup', () => PRESS[b.dataset.tap]());
+document.addEventListener('visibilitychange', () => document.hidden && playing && setPlaying(false));
 
 const music = $('music');
 music.volume = 0.55;
@@ -115,8 +149,8 @@ function note(title, small, text, time) {
 function play(dt) {
   const on = (...codes) => codes.some((k) => keys.has(k));
   const input = {
-    turn: on('KeyA', 'ArrowLeft') - on('KeyD', 'ArrowRight'),
-    climb: on('KeyW', 'ArrowUp') - on('KeyS', 'ArrowDown'),
+    turn: on('KeyA', 'ArrowLeft') - on('KeyD', 'ArrowRight') || -stick.x * Math.abs(stick.x), // squared: gentle near the middle
+    climb: on('KeyW', 'ArrowUp') - on('KeyS', 'ArrowDown') || stick.y * Math.abs(stick.y),
     boost: on('Space'),
     slow: on('ShiftLeft', 'ShiftRight'),
   };
@@ -154,7 +188,7 @@ function finish() {
   note(
     `All ten in ${mmss(seconds)}`,
     seconds < best ? 'Your best time' : `Your best is ${mmss(best)}`,
-    'The city is yours now. Press R to race again.',
+    'The city is yours now. Start over to race again.',
     30,
   );
 }
@@ -166,17 +200,17 @@ function camera(dt, time) {
       aim = a + Math.PI + 0.42;
     return { eye: [147 + Math.cos(a) * 900, 148 + Math.sin(a) * 900, 330], dir: [Math.cos(aim), Math.sin(aim), -0.27], roll: 0, fov: 0.95 };
   }
-  if (!orbit.held) {
+  if (!looking) {
     orbit.yaw *= Math.exp(-2.5 * dt);
     orbit.pitch *= Math.exp(-2.5 * dt);
   }
-  const follow = (k, goal, rate) => {
+  const ease = (k, goal, rate) => {
     cam[k] = cam.fresh ? goal : goal + (cam[k] - goal) * Math.exp(-rate * dt);
   };
-  follow('yaw', plane.yaw, 4);
-  follow('pitch', plane.pitch, 4);
-  follow('roll', plane.roll, 5);
-  follow('fov', 0.95 + 0.28 * Math.max(0, (plane.speed - SPEED.cruise) / (SPEED.boost - SPEED.cruise)), 3);
+  ease('yaw', plane.yaw, 4);
+  ease('pitch', plane.pitch, 4);
+  ease('roll', plane.roll, 5);
+  ease('fov', 0.95 + 0.28 * Math.max(0, (plane.speed - SPEED.cruise) / (SPEED.boost - SPEED.cruise)), 3);
   cam.fresh = false;
 
   const a = cam.yaw + orbit.yaw,
