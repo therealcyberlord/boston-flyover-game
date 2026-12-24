@@ -69,6 +69,8 @@ flowchart TD
 - **Small ground photos first, sharp ones only near the plane.** The first load stays at about 100 MB. The four tiles nearest you then get photos about twice as sharp.
 - **Ready-made graphics-chip photos where the chip can read them.** Unpacking a normal photo froze the picture. With ASTC files (others get WebP), the longest freeze in a simulated iPad fell from 0.72 s to 0.09 s (0.07 s with no sharp photos at all).
 - **A steady 60 frames a second.** On 120 Hz screens the game draws every second refresh, because an even rhythm looks smoother than a faster, uneven one. When it cannot keep up it lowers its resolution, and undoes that if it does not help. A switch in the settings lifts the cap for faster screens.
+- **Extra detail only outside the ring area.** Docks, tanks, trains, boats and parked cars fill the outer areas. Buildings and crash heights between the rings stay as they were, so old race times still count.
+- **Parked cars are read from the aerial photos.** They are drawn only near the plane and sink into the photo, which shows them too, farther away.
 - **Sound effects made in code.** No files or licences to manage, and engine, wind and water follow your flying.
 - **Flight has no drawing or browser code.** It can be tested alone. The tests cover only what would really hurt if it broke: steering, crashes and skimming the ground.
 
@@ -78,19 +80,23 @@ flowchart TD
 | --- | --- |
 | `src/shaders.js` | the look: walls, water, trees, haze, film colours |
 | `src/wake.js` | foam and spray when the plane skims the water |
-| `src/models.js` | the seaplane and rings |
+| `src/models.js` | the seaplane, rings and parked cars |
 | `src/landmarks.js` | the ten places |
 | `src/math.js` | small matrix helpers |
+| `data/cars.bin` | 45,000 parked cars, 12 bytes each |
 | `data/photos/` | small ground photos, sky and water mask |
 | `data/sharp/` | sharp ground photos, 3072 px: `.ktx` for chips that read ASTC, `.webp` for the rest |
+| `tools/outskirts.py` | the extra detail outside the ring area, used by `export_city.py` |
+| `tools/spots.json` | trains, trucks, boats and jets: most read off the photos by eye, most boats in the marinas made up |
 
 ## Exporting the city again
 
-Only needed if the Blender scene changes. `$SCENE` is the folder with `city/boston_park.blend`, `bpda/` and `mapdata/`.
+Only needed if the Blender scene changes. Run the cars after the city, because no car may stand in a building. `$SCENE` is the folder with `city/boston_park.blend`, `bpda/` and `mapdata/`.
 That folder is not in this repo. The photo steps use `sips`, so they need a Mac.
 
 ```bash
 blender -b $SCENE/city/boston_park.blend --python-exit-code 1 -P tools/export_city.py -- "$PWD"
+blender -b $SCENE/city/boston_park.blend --python-exit-code 1 -P tools/export_cars.py -- "$PWD"
 blender -b $SCENE/city/boston_park.blend --python-exit-code 1 -P tools/export_sky.py -- "$PWD"
 blender -b --factory-startup --python-exit-code 1 -P tools/export_photos.py -- "$PWD" $SCENE $SCENE/city/boston_park.blend 0 1
 blender -b --factory-startup --python-exit-code 1 -P tools/export_photos.py -- "$PWD" $SCENE x merge
@@ -107,4 +113,4 @@ sh tools/export_ktx.sh
 - Music: 'Clear Skies' by Scott Buckley – released under CC-BY 4.0. www.scottbuckley.com.au
 - Sound effects: made by the game itself
 - Buildings, terrain, aerial photos and street trees: City of Boston 3D model, 2023 orthophotos and tree list (PDDL)
-- Buildings and trees outside Boston, land outline, park trees: © OpenStreetMap contributors (ODbL), https://www.openstreetmap.org/copyright
+- Buildings and trees outside Boston, land outline, park trees, tanks, ships and car parks: © OpenStreetMap contributors (ODbL), https://www.openstreetmap.org/copyright
