@@ -190,7 +190,8 @@ function setPlaying(on) {
   playing = on;
   keys.clear();
   document.body.classList.toggle('menu', !on);
-  if (on) $('go').blur();
+  // blur whatever has focus: Space, the fly-fast key, would also tick a focused box
+  if (on) document.activeElement.blur();
   else {
     document.body.classList.add('paused');
     $('goText').textContent = 'Keep flying';
@@ -376,10 +377,17 @@ function keepSmooth(ms) {
     scale = Math.max(0.5, scale * Math.max(0.7, Math.sqrt(15 / mean)));
   }
 }
+const uncapped = $('uncapped');
+uncapped.checked = localStorage.getItem('flyover-uncapped') === 'true';
+uncapped.addEventListener('change', () => {
+  localStorage.setItem('flyover-uncapped', uncapped.checked);
+  recent = []; // gaps and the last step from the other setting do not compare
+  before = null;
+});
 function frame(now) {
   requestAnimationFrame(frame);
   const ms = now - last;
-  if (ms < 10) return; // 120 Hz screens: every second refresh, because a steady 60 looks smoother than an uneven 90
+  if (ms < 10 && !uncapped.checked) return; // 120 Hz screens: every second refresh, because a steady 60 looks smoother than an uneven 90
   const dt = playing || !started ? Math.min(ms / 1000, 0.1) : 0; // paused: nothing moves
   last = now;
   time += dt;

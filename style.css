@@ -130,6 +130,22 @@ h1 {
 body:not(.paused) .more {
   display: none;
 }
+.uncap {
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+}
+.uncap input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  accent-color: var(--gold);
+}
+.uncap small {
+  display: block;
+  font-size: 0.85em;
+}
 kbd {
   display: inline-block;
   min-width: 24px;
@@ -332,6 +348,9 @@ a {
   }
   .fingers {
     display: flex;
+  }
+  .uncap {
+    min-height: 44px;
   }
   body:not(.menu) {
     touch-action: none;
