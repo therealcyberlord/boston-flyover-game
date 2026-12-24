@@ -382,6 +382,25 @@ a {
     font-size: 60px;
   }
 }
+/* a phone held sideways: the note goes right, clear of the stick */
+@media (pointer: coarse) and (max-height: 500px) {
+  #gauges {
+    right: 232px;
+    bottom: 28px;
+  }
+  #note {
+    left: auto;
+    right: 28px;
+    top: 76px;
+    bottom: auto;
+    margin-top: 0;
+    max-width: 340px;
+    padding: 12px 16px;
+  }
+  #touch nav {
+    top: 22px;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   #note {
     transition: none;
