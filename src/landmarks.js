@@ -59,4 +59,3 @@ export const LANDMARKS = [
   },
   { name: 'Prudential Tower', year: '1964', x: -1393, y: -1096, fact: 'Built over an old rail yard, it started the high-rise era in the Back Bay.' },
 ];
-export const START = { x: 2929, y: -534, z: 170, yaw: 2.76 }; // over the harbour, facing downtown, like the film

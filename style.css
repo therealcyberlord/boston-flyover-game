@@ -28,55 +28,70 @@ canvas {
   height: 100%;
   display: block;
   touch-action: none;
+  opacity: 0;
+  transition: opacity 0.9s;
+}
+.ready canvas {
+  opacity: 1;
 }
 [hidden] {
   display: none !important;
 }
 
-/* menu */
+/* the first screen, and pause */
 #menu {
   position: fixed;
   inset: 0;
-  padding: 3vh clamp(24px, 5vw, 72px);
-  display: none;
+  padding: clamp(16px, 4vh, 44px) clamp(18px, 4vw, 60px);
+  display: flex;
   flex-direction: column;
-  justify-content: center;
-  gap: clamp(12px, 2.2vh, 24px);
+  align-items: flex-start;
+  gap: clamp(8px, 2vh, 18px);
   overflow: auto;
-  background: linear-gradient(90deg, rgb(15 32 41 / 0.92) 0, rgb(15 32 41 / 0.78) 34%, rgb(15 32 41 / 0) 68%);
+  background: linear-gradient(24deg, rgb(15 32 41 / 0.95) 0, rgb(15 32 41 / 0.86) 24%, rgb(15 32 41 / 0.45) 40%, rgb(15 32 41 / 0) 56%);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    opacity 0.5s,
+    visibility 0.5s;
 }
 .menu #menu {
-  display: flex;
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transition: opacity 0.5s; /* visible at once, so the button can take focus */
 }
 #menu > * {
-  max-width: 440px;
   flex: none;
 }
 h1 {
+  margin-top: auto; /* sits at the bottom, and still scrolls if it does not fit */
   font:
-    700 clamp(52px, min(8.5vw, 11vh), 116px)/0.86 'Avenir Next Condensed',
+    700 clamp(46px, min(9vw, 15vh), 132px) / 0.86 'Avenir Next Condensed',
     'Arial Narrow',
     'Roboto Condensed',
     sans-serif;
   letter-spacing: -0.02em;
 }
 #lead {
-  font-size: 18px;
+  max-width: 34em;
+  font-size: clamp(15px, 2.2vh, 19px);
+  text-wrap: balance;
 }
 #go {
   position: relative;
   overflow: hidden;
-  align-self: flex-start;
-  min-width: 240px;
-  padding: 16px 28px;
+  min-width: 220px;
+  min-height: 52px;
+  padding: 12px 34px;
   border: 0;
   border-radius: 4px;
   background: var(--brick);
   color: var(--cream);
   font: inherit;
-  font-size: 18px;
+  font-size: 20px;
   font-weight: 600;
-  text-align: left;
   cursor: pointer;
 }
 #go:hover:enabled {
@@ -102,35 +117,91 @@ h1 {
   outline: 3px solid var(--gold);
   outline-offset: 3px;
 }
-dl {
-  display: grid;
-  gap: 7px;
-  font-size: 15px;
+.how {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  max-width: 520px;
+  padding: 0;
+  font-size: 14px;
+  list-style: none;
 }
-dl div {
-  display: grid;
-  grid-template-columns: 190px 1fr;
-  align-items: center;
+.fingers,
+body:not(.paused) .more {
+  display: none;
 }
 kbd {
   display: inline-block;
-  min-width: 26px;
+  min-width: 24px;
   margin-right: 3px;
-  padding: 2px 7px;
-  border: 1px solid rgb(244 236 220 / 0.45);
+  padding: 0 6px;
+  border: 1px solid rgb(244 236 220 / 0.55);
   border-radius: 4px;
   font: inherit;
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 600;
   text-align: center;
 }
 footer {
-  font-size: 12px;
-  line-height: 1.6;
-  color: rgb(244 236 220 / 0.78);
+  position: absolute;
+  right: 16px;
+  bottom: 10px;
+  max-width: 42%;
+  text-align: right;
+  font-size: 11px;
+  line-height: 1.5;
+  color: #e4dccd;
+  text-shadow:
+    0 1px 3px #000,
+    0 0 8px #000;
 }
 a {
   color: inherit;
+}
+@media (max-width: 1100px) {
+  footer {
+    max-width: 36%;
+  }
+}
+@media (max-aspect-ratio: 1/1) {
+  #menu {
+    background: linear-gradient(0deg, rgb(15 32 41 / 0.96) 0, rgb(15 32 41 / 0.9) 30%, rgb(15 32 41 / 0) 56%);
+  }
+  footer {
+    position: static;
+    max-width: none;
+    text-align: left;
+  }
+}
+@media (max-height: 500px) {
+  #menu {
+    gap: 6px;
+  }
+  h1 {
+    font-size: 52px;
+  }
+  #lead {
+    display: none;
+  }
+  .how {
+    max-width: 400px;
+    font-size: 12px;
+  }
+  footer {
+    max-width: 38%;
+    font-size: 10px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  h1 {
+    animation: rise 1.2s 0.3s cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
+  }
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(24px);
+  }
 }
 
 /* while flying */
@@ -141,8 +212,17 @@ a {
   text-shadow: 0 1px 3px rgb(0 0 0 / 0.65);
   font-variant-numeric: tabular-nums;
 }
-.menu #hud {
-  display: none;
+#hud,
+#touch {
+  transition: opacity 0.5s 0.7s;
+}
+.menu #hud,
+.menu #touch {
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 0.5s,
+    visibility 0s 0.5s;
 }
 #score {
   position: absolute;
@@ -243,8 +323,7 @@ a {
   font-size: 15px;
 }
 /* touch screens: thumb stick on the left, speed on the right */
-#touch,
-.fingers {
+#touch {
   display: none;
 }
 @media (pointer: coarse) {
@@ -252,12 +331,12 @@ a {
     display: none;
   }
   .fingers {
-    display: grid;
+    display: flex;
   }
   body:not(.menu) {
     touch-action: none;
   }
-  body:not(.menu) #touch {
+  #touch {
     display: block;
   }
   #gauges {
@@ -333,12 +412,6 @@ a {
   pointer-events: none;
 }
 @media (max-width: 700px) {
-  #menu {
-    background: rgb(15 32 41 / 0.86);
-  }
-  dl div {
-    grid-template-columns: 160px 1fr;
-  }
   #score,
   #note,
   #stick {
@@ -370,16 +443,6 @@ a {
   #touch #speeds button {
     width: 68px;
     height: 68px;
-  }
-}
-@media (max-height: 760px) {
-  #menu {
-    justify-content: flex-start;
-    gap: 16px;
-    padding-top: 24px;
-  }
-  h1 {
-    font-size: 60px;
   }
 }
 /* a phone held sideways: the note goes right, clear of the stick */

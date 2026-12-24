@@ -3,11 +3,12 @@ import { loadCity } from './render.js';
 import { fly, newPlane, CLEARANCE, SPEED } from './flight.js';
 import { newWake, moveWake } from './wake.js';
 import { newSound } from './sound.js';
-import { LANDMARKS, START } from './landmarks.js';
+import { LANDMARKS } from './landmarks.js';
 
 const $ = (id) => document.getElementById(id);
 const RING = 30,
   CATCH = 42; // metres: ring size, and how close counts as through it
+const coarse = matchMedia('(pointer: coarse)').matches; // touch: no focus ring from a script
 const stillMenu = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
@@ -16,10 +17,11 @@ const city = await loadCity(
   (part) => {
     $('bar').style.width = `${part * 100}%`;
   },
-  matchMedia('(pointer: coarse)').matches,
+  coarse,
 ).catch((e) => {
   $('goText').textContent = 'Could not start';
   $('lead').textContent = e.message;
+  $('lead').style.display = 'block'; // short screens hide it
   throw e;
 });
 
@@ -29,6 +31,10 @@ let plane,
   wasBuilt = true,
   seconds,
   playing = false,
+  started = false, // false on the first screen; after that, not playing means paused
+  menu, // the first screen's camera, for the glide into the chase view
+  glide = 1, // 0..1 along that glide
+  time = 0, // stands still while paused
   inside = false,
   soundOn = true,
   afloat = false,
@@ -45,8 +51,34 @@ function roofNear(x, y) {
   for (let i = -36; i <= 36; i += 4) for (let j = -36; j <= 36; j += 4) top = Math.max(top, city.heightAt(x + i, y + j));
   return top;
 }
+/** The first screen: circle the State House, with the plane placed in the camera's own frame. t: seconds, arrive: 0..1 of the fly-in. */
+function menuPose(t, arrive = 1) {
+  const { clientWidth: w, clientHeight: h } = $('view'),
+    tall = w < h,
+    a = 4.2 - t * 0.03,
+    aim = a + Math.PI + (tall ? 0.22 : 0.42), // a little left of the State House, so the city sits beside the text
+    cos = Math.cos(aim),
+    sin = Math.sin(aim),
+    eye = [147 + Math.cos(a) * 900, 148 + Math.sin(a) * 900, 330],
+    n = Math.hypot(1, 0.27),
+    d = tall ? 52 : 40, // metres ahead of the camera
+    rest = tall ? 0.22 : 0.3,
+    half = d * Math.tan(0.95 / 2), // half the screen's height at that distance
+    right = ((rest + 1.6) * (1 - (1 - Math.min(arrive, 1)) ** 3) - 1.6) * half * (w / h),
+    up = ((tall ? 0.17 : -0.14) + 0.006 * Math.sin(t * 1.7)) * half;
+  const p = newPlane(
+    eye[0] + (cos * (d + up * 0.27)) / n + sin * right,
+    eye[1] + (sin * (d + up * 0.27)) / n - cos * right,
+    eye[2] + (up - d * 0.27) / n,
+    aim + 0.5,
+  );
+  p.roll = -0.3;
+  p.pitch = 0.05;
+  return { eye, dir: [cos, sin, -0.27], roll: 0, fov: 0.95, plane: p };
+}
 function restart() {
-  plane = newPlane(START.x, START.y, START.z, START.yaw);
+  plane = menuPose(0).plane;
+  glide = 1;
   wake = newWake();
   rings = LANDMARKS.map((l) => ({ ...l, z: roofNear(l.x, l.y) + RING + 12, found: false }));
   seconds = 0;
@@ -148,13 +180,22 @@ function setPlaying(on) {
       .connect(new GainNode(audio, { gain: 0.55 }))
       .connect(audio.destination);
   }
+  if (on && !started) {
+    started = true;
+    if (menu && !stillMenu) {
+      glide = 0;
+      menu.off = [menu.eye[0] - plane.x, menu.eye[1] - plane.y, menu.eye[2] - plane.z]; // from the plane, so it stays in view as it flies
+    }
+  }
   playing = on;
-  cam.fresh = true;
   keys.clear();
   document.body.classList.toggle('menu', !on);
-  $('goText').textContent = 'Keep flying';
   if (on) $('go').blur();
-  else $('go').focus();
+  else {
+    document.body.classList.add('paused');
+    $('goText').textContent = 'Keep flying';
+    if (!coarse) $('go').focus();
+  }
   playSound();
 }
 
@@ -224,13 +265,7 @@ function finish() {
   );
 }
 
-function camera(dt, time) {
-  if (!playing) {
-    // behind the menu: circle the State House, looking a little left of it so the city sits beside the text
-    const a = 4.2 + (stillMenu ? 0 : time * 0.03),
-      aim = a + Math.PI + 0.42;
-    return { eye: [147 + Math.cos(a) * 900, 148 + Math.sin(a) * 900, 330], dir: [Math.cos(aim), Math.sin(aim), -0.27], roll: 0, fov: 0.95 };
-  }
+function chase(dt) {
   if (!looking) {
     orbit.yaw *= Math.exp(-2.5 * dt);
     orbit.pitch *= Math.exp(-2.5 * dt);
@@ -257,6 +292,22 @@ function camera(dt, time) {
   const x = plane.x - dir[0] * 26,
     y = plane.y - dir[1] * 26;
   return { eye: [x, y, Math.max(plane.z - dir[2] * 26 + 3.5, city.heightAt(x, y) + 2.5)], dir, roll: -cam.roll * 0.25, fov: cam.fov };
+}
+
+/** The chase view, or on the way to it from the first screen. */
+function camera(dt) {
+  const to = chase(dt);
+  glide = Math.min(1, glide + dt / 1.8);
+  if (glide === 1) return to;
+  const k = glide * glide * (3 - 2 * glide),
+    mix = (a, b) => a + (b - a) * k,
+    at = [plane.x, plane.y, plane.z];
+  return {
+    eye: to.eye.map((v, i) => at[i] + mix(menu.off[i], v - at[i])),
+    dir: to.dir.map((v, i) => mix(menu.dir[i], v)),
+    roll: mix(menu.roll, to.roll),
+    fov: mix(menu.fov, to.fov),
+  };
 }
 
 // ---------- numbers and markers on screen ----------
@@ -321,20 +372,31 @@ function keepSmooth(ms) {
 function frame(now) {
   requestAnimationFrame(frame);
   const ms = now - last,
-    dt = Math.min(ms / 1000, 0.1),
-    time = now / 1000;
+    dt = playing || !started ? Math.min(ms / 1000, 0.1) : 0; // paused: nothing moves
   last = now;
+  time += dt;
   keepSmooth(ms);
-  if (!playing) return city.draw({ ...camera(dt, time), time, scale, plane: null, rings: [] });
-  play(dt);
+  if (!started) {
+    menu = stillMenu ? menuPose(0) : menuPose(time, time / 2.6);
+    plane = menu.plane;
+  } else if (playing) play(dt);
   const left = rings.filter((r) => !r.found).sort((a, b) => distance(a) - distance(b));
-  const VP = city.draw({ ...camera(dt, time), time, scale, plane, inside, wake, rings: left.map((r, i) => ({ ...r, near: i === 0 })) });
-  hud(VP, left[0]);
+  const VP = city.draw({
+    ...(started ? camera(dt) : menu),
+    time,
+    scale,
+    plane,
+    inside: started && inside,
+    wake,
+    rings: left.map((r, i) => ({ ...r, near: started ? i === 0 : r.name === 'State House' })), // gold, in the middle of the first screen
+  });
+  document.body.classList.add('ready'); // fades the picture in
+  if (started) hud(VP, left[0]);
 }
 
 restart();
 $('go').addEventListener('click', () => setPlaying(true));
 $('go').disabled = false;
 $('goText').textContent = 'Fly';
-$('go').focus();
+if (!coarse) $('go').focus();
 requestAnimationFrame(frame);

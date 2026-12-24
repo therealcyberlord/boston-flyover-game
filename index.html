@@ -40,60 +40,23 @@
 
     <main id="menu">
       <h1>Boston<br />Flyover</h1>
-      <p id="lead">Take a seaplane over the city and fly through ten golden rings, one above each landmark. Any order. Or just wander.</p>
+      <p id="lead">Fly a seaplane through ten golden rings, one above each landmark. Any order, or just wander.</p>
       <button id="go" disabled><span id="goText">Loading the city</span><i id="bar"></i></button>
-      <dl class="fingers">
-        <div>
-          <dt>left stick</dt>
-          <dd>turn, climb, dive</dd>
-        </div>
-        <div>
-          <dt>hold Fast or Slow</dt>
-          <dd>change speed</dd>
-        </div>
-        <div>
-          <dt>drag the view</dt>
-          <dd>look around</dd>
-        </div>
-      </dl>
-      <dl class="keys">
-        <div>
-          <dt><kbd>W</kbd><kbd>S</kbd> or <kbd>↑</kbd><kbd>↓</kbd></dt>
-          <dd>climb, dive</dd>
-        </div>
-        <div>
-          <dt><kbd>A</kbd><kbd>D</kbd> or <kbd>←</kbd><kbd>→</kbd></dt>
-          <dd>turn</dd>
-        </div>
-        <div>
-          <dt><kbd>Space</kbd></dt>
-          <dd>go fast</dd>
-        </div>
-        <div>
-          <dt><kbd>Shift</kbd></dt>
-          <dd>slow down</dd>
-        </div>
-        <div>
-          <dt>drag</dt>
-          <dd>look around</dd>
-        </div>
-        <div>
-          <dt><kbd>C</kbd></dt>
-          <dd>pilot’s view</dd>
-        </div>
-        <div>
-          <dt><kbd>M</kbd></dt>
-          <dd>sound on or off</dd>
-        </div>
-        <div>
-          <dt><kbd>R</kbd></dt>
-          <dd>start over</dd>
-        </div>
-        <div>
-          <dt><kbd>Esc</kbd></dt>
-          <dd>pause</dd>
-        </div>
-      </dl>
+      <ul class="how keys" aria-label="Keyboard controls">
+        <li><kbd>W</kbd><kbd>S</kbd> climb, dive</li>
+        <li><kbd>A</kbd><kbd>D</kbd> turn</li>
+        <li><kbd>Space</kbd> fast</li>
+        <li><kbd>Shift</kbd> slow</li>
+        <li><kbd>Esc</kbd> pause</li>
+        <li class="more"><kbd>C</kbd> pilot’s view</li>
+        <li class="more"><kbd>M</kbd> sound</li>
+        <li class="more"><kbd>R</kbd> start over</li>
+      </ul>
+      <ul class="how fingers" aria-label="Touch controls">
+        <li>Left stick steers</li>
+        <li>Hold Fast or Slow</li>
+        <li>Drag to look around</li>
+      </ul>
       <footer>
         Music: ‘Clear Skies’ by Scott Buckley – released under CC-BY 4.0. <a href="https://www.scottbuckley.com.au">www.scottbuckley.com.au</a><br />
         Buildings, terrain and aerial photos: City of Boston 3D model (PDDL). Other map data: ©
