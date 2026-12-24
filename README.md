@@ -1,53 +1,105 @@
 # Boston Flyover
 
 Fly a seaplane over a 3D model of downtown Boston and pass through ten rings, one above each landmark.
-It uses the same city, sun and sky as the Boston fly-over film, drawn live in the browser.
+It runs in the browser.
 
-## Play
+![The welcome screen: a seaplane flying over downtown Boston, with golden rings above the landmarks](docs/welcome.jpg)
+
+## How to play
+
+Press **Fly** and you take over the plane on the welcome screen, starting over Boston Common.
+Visit the ten rings in any order, or just wander.
+Each ring tells you about its landmark, and your best time for all ten is saved in your browser.
+
+## Controls
+
+| Keyboard | Does |
+| --- | --- |
+| W / S or up / down | climb, dive |
+| A / D or left / right | turn |
+| Space, Shift | fast, slow |
+| Drag with the mouse | look around |
+| Esc | pause |
+| C, M, R | pilot's view, sound, start over |
+
+On a phone or tablet, steer with the left stick, hold **Fast** or **Slow**, and drag to look around.
+The buttons at the top start over, turn sound on or off, change the view and pause.
+
+## Run it
+
+You need Python 3 and npm. There is nothing to install for the game itself.
 
 ```bash
 npm start
 ```
 
-Then open http://localhost:8770. It works with a keyboard or a touch screen in a current Chrome, Edge, Firefox or Safari, and loads about 100 MB, then sharper ground photos as you fly.
-Tablets and phones get smaller sharp photos and on-screen controls (stick, Slow, Fast, and buttons at the top).
-While `npm start` is running, another device on the same Wi-Fi can open `http://<this computer's address>:8770`.
+Open http://localhost:8770 in a current Chrome, Edge, Firefox or Safari.
+It loads about 100 MB at first, then sharper ground photos as you fly.
+While it runs, another device on the same Wi-Fi can open `http://<this computer's address>:8770`.
 
-| Key | Does |
-| --- | --- |
-| W / S or up / down | climb, dive |
-| A / D or left / right | turn |
-| Space, Shift | fast, slow |
-| Drag | look around |
-| C, M, R, Esc | pilot's view, sound, start over, pause |
+## Tests
 
-## How it is put together
+```bash
+npm test
+```
 
-Plain JavaScript and WebGL2: no libraries, no build step. Any static web host can serve this folder.
+## For developers
+
+```mermaid
+flowchart TD
+  subgraph build["Building the city, done once"]
+    A["Boston 3D model, aerial photos, OpenStreetMap"] --> B["Blender scene"]
+    B --> C["tools/ export"]
+    C --> D["data/"]
+  end
+  subgraph frame["Every frame"]
+    E["Keys or touch"] --> F["flight.js: move the plane"]
+    F --> G["main.js: camera and rings"]
+    G --> H["render.js: draw"]
+    G --> J["sound.js"]
+    H --> I["Screen"]
+  end
+  D --> H
+```
+
+### Decisions
+
+- **Plain JavaScript and WebGL2, no libraries, no build step.** There is nothing to install, and any static web host can serve this folder.
+- **Open data for the city.** Boston's public 3D model and aerial photos, plus OpenStreetMap, may be reused with credit.
+- **Small ground photos first, sharp ones only near the plane.** The first load stays at about 100 MB. The four tiles nearest you then get photos about twice as sharp.
+- **Ready-made graphics-chip photos where the chip can read them.** Unpacking a normal photo froze the picture. With ASTC files (others get WebP), the longest freeze in a simulated iPad fell from 0.72 s to 0.09 s (0.07 s with no sharp photos at all).
+- **A steady 60 frames a second.** On 120 Hz screens the game draws every second refresh, because an even rhythm looks smoother than a faster, uneven one. When it cannot keep up it lowers its resolution, and undoes that if it does not help.
+- **Sound effects made in code.** No files or licences to manage, and engine, wind and water follow your flying.
+- **Flight has no drawing or browser code.** It can be tested alone. The tests cover only what would really hurt if it broke: steering, crashes and skimming the ground.
+
+### Other files
 
 | File | Job |
 | --- | --- |
-| `src/main.js` | keys, camera, rings, numbers on screen |
-| `src/flight.js` | how the plane moves and crashes (`npm test` covers this) |
-| `src/render.js` | loads the city and draws each frame |
 | `src/shaders.js` | the look: walls, water, trees, haze, film colours |
 | `src/wake.js` | foam and spray when the plane skims the water |
-| `src/sound.js` | engine, wind, water and the other sound effects |
 | `src/models.js` | the seaplane and rings |
-| `src/landmarks.js` | the ten places and the starting point |
+| `src/landmarks.js` | the ten places |
 | `src/math.js` | small matrix helpers |
-| `data/` | the exported city: small ground photos in `photos/`, sharp ones in `sharp/` |
+| `data/photos/` | small ground photos, sky and water mask |
+| `data/sharp/` | sharp ground photos, 3072 px: `.ktx` for chips that read ASTC, `.webp` for the rest |
 
 ## Exporting the city again
 
 Only needed if the Blender scene changes. `$SCENE` is the folder with `city/boston_park.blend` and `bpda/`.
-That folder is not in this repo.
+That folder is not in this repo. The photo steps use `sips`, so they need a Mac.
 
 ```bash
 blender -b $SCENE/city/boston_park.blend --python-exit-code 1 -P tools/export_city.py -- "$PWD"
 blender -b $SCENE/city/boston_park.blend --python-exit-code 1 -P tools/export_sky.py -- "$PWD"
 blender -b --factory-startup --python-exit-code 1 -P tools/export_photos.py -- "$PWD" $SCENE $SCENE/city/boston_park.blend 0 1
 blender -b --factory-startup --python-exit-code 1 -P tools/export_photos.py -- "$PWD" $SCENE x merge
+```
+
+After new sharp photos, remake the `.ktx` files from the `.webp` files. This needs Xcode's TextureConverter.
+
+```bash
+sh tools/export_ktx.sh
 ```
 
 ## Credits
