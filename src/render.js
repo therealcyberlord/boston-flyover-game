@@ -2,6 +2,7 @@
 import * as S from './shaders.js';
 import { mul, perspective, ortho, look, pose, frustum, sees, norm, dot } from './math.js';
 import { seaplane, propeller, ring } from './models.js';
+import { foamStrip, sprayPoints } from './wake.js';
 
 const lin = (h) =>
   [1, 3, 5].map((i) => {
@@ -34,6 +35,8 @@ const MAP = 4096,
   NEAR_HALF = 700,
   FAR_HALF = 5400;
 const CITY = { x0: -3810, y0: -3810, w: 9144, h: 7620 };
+const WET_W = 1536,
+  WET_H = 1280;
 const TREE_NEAR = 260,
   TREE_MID = 950; // metres: full trees, then light ones, then blobs
 
@@ -161,7 +164,7 @@ export async function loadCity(canvas, onProgress) {
       }),
     );
   };
-  let flat, treeData, treeModels, sprawlData;
+  let flat, wetPixels, treeData, treeModels, sprawlData;
   await Promise.all([
     inTurn(names, 4, async (n) => addTile(n, await bin(`tiles/${n}.bin`))),
     inTurn(names, 3, async (n) => {
@@ -179,6 +182,9 @@ export async function loadCity(canvas, onProgress) {
     }),
     pic('water.png').then((b) => {
       texture(WET, gl.R8, gl.RED, b);
+      const small = new OffscreenCanvas(WET_W, WET_H).getContext('2d'); // a copy the game can read, 6 m a pixel
+      small.drawImage(b, 0, 0, WET_W, WET_H);
+      wetPixels = small.getImageData(0, 0, WET_W, WET_H).data;
       b.close();
     }),
   ]);
@@ -324,10 +330,17 @@ export async function loadCity(canvas, onProgress) {
   const planeM = solidVao(seaplane()),
     propM = solidVao(propeller()),
     ringM = solidVao(ring());
+  const foamB = gl.createBuffer(),
+    sprayB = gl.createBuffer();
+  const foamVao = vao([
+      [0, 2, F32, false, 20, 0, foamB],
+      [1, 3, F32, false, 20, 8, foamB],
+    ]),
+    sprayVao = vao([[0, 4, F32, false, 16, 0, sprayB]]);
   const beamVao = vao([[0, 2, F32, false, 8, 0, buffer(new Float32Array([-1, 0, 1, 0, 1, 1, -1, 0, 1, 1, -1, 1]))]]);
 
   const P = Object.fromEntries(
-    ['building', 'ground', 'farLand', 'sea', 'tree', 'sprawl', 'sky', 'solid', 'beam', 'depth', 'treeDepth', 'heights'].map((k) => [
+    ['building', 'ground', 'farLand', 'sea', 'tree', 'sprawl', 'sky', 'solid', 'beam', 'foam', 'spray', 'depth', 'treeDepth', 'heights'].map((k) => [
       k,
       program(S[k]),
     ]),
@@ -487,7 +500,7 @@ export async function loadCity(canvas, onProgress) {
   castShadows(farShadow, 760, 0);
 
   // ---------- one frame ----------
-  /** view: { eye, dir, roll, fov, time, scale (share of full sharpness), plane or null, inside, rings: [{ x, y, z, near }] } */
+  /** view: { eye, dir, roll, fov, time, scale (share of full sharpness), plane or null, inside, wake, rings: [{ x, y, z, near }] } */
   function draw(view) {
     const dpr = Math.min(devicePixelRatio, 2) * view.scale,
       w = Math.max(1, Math.round(canvas.clientWidth * dpr)),
@@ -628,6 +641,19 @@ export async function loadCity(canvas, onProgress) {
     for (const r of view.rings)
       put(ringM, pose(r.x, r.y, r.z, Math.atan2(eye[1] - r.y, eye[0] - r.x)), 0.95, r.near ? [1, 0.78, 0.25] : [1, 0.93, 0.8]);
     if (showPlane) put(propM, body, 0.22, [0.75, 0.75, 0.72]);
+
+    const stream = (p, vertexArray, buf, data, size, mode) => {
+      if (!data.length) return;
+      gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+      gl.bufferData(gl.ARRAY_BUFFER, data, gl.STREAM_DRAW);
+      gl.uniform1f(use(p).uPx, h / tan);
+      gl.bindVertexArray(vertexArray);
+      gl.drawArrays(mode, 0, data.length / size);
+    };
+    if (pl) {
+      stream(P.foam, foamVao, foamB, foamStrip(view.wake), 5, gl.TRIANGLE_STRIP);
+      stream(P.spray, sprayVao, sprayB, sprayPoints(view.wake), 4, gl.POINTS);
+    }
     u = use(P.beam);
     gl.bindVertexArray(beamVao);
     for (const r of view.rings) {
@@ -640,5 +666,13 @@ export async function loadCity(canvas, onProgress) {
     gl.depthMask(true);
     return VP;
   }
-  return { draw, heightAt };
+  /** Is this spot inside the detailed city? */
+  const isBuilt = (x, y) =>
+    names.some((n) => {
+      const [x0, y0, size] = M.tiles[n].box;
+      return x >= x0 && x < x0 + size && y >= y0 && y < y0 + size;
+    });
+  const isWater = (x, y) =>
+    isBuilt(x, y) && wetPixels[(Math.floor(((y - CITY.y0) / CITY.h) * WET_H) * WET_W + Math.floor(((x - CITY.x0) / CITY.w) * WET_W)) * 4] > 127;
+  return { draw, heightAt, isBuilt, isWater };
 }

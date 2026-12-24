@@ -29,6 +29,7 @@ Plain JavaScript and WebGL2: no libraries, no build step. Any static web host ca
 | `src/flight.js` | how the plane moves and crashes (`npm test` covers this) |
 | `src/render.js` | loads the city and draws each frame |
 | `src/shaders.js` | the look: walls, water, trees, haze, film colours |
+| `src/wake.js` | foam and spray when the plane skims the water |
 | `src/models.js` | the seaplane and rings |
 | `src/landmarks.js` | the ten places and the starting point |
 | `src/math.js` | small matrix helpers |

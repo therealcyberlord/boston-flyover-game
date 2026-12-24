@@ -276,6 +276,33 @@ void main(){ vec2 side=normalize(vec2(uCam.y-uAt.y,uAt.x-uCam.x)); float w=max(5
   fs: HEAD + `in vec2 vT; uniform vec3 uGlow; out vec4 o; void main(){ o=vec4(uGlow,pow(1.-abs(vT.x),1.6)*.55*(1.-vT.y)); }`,
 };
 
+export const foam = {
+  vs:
+    HEAD +
+    `
+layout(location=0) in vec2 aPos; layout(location=1) in vec3 aAt; uniform mat4 uVP; out vec3 vP; out vec3 vT;
+void main(){ vP=vec3(aPos,.5); vT=aAt; gl_Position=uVP*vec4(vP,1.); }`,
+  fs:
+    HEAD +
+    COMMON +
+    `
+in vec3 vP; in vec3 vT;                                        // vT: side -1..1, age 0..1, how close the plane was
+void main(){
+  float s=abs(vT.x), start=smoothstep(0.,.02,vT.y), arms=smoothstep(.4,.7,s)*(1.-smoothstep(.65,1.,s)), churn=(1.-smoothstep(.1,.6,s))*exp(-vT.y*7.);
+  float bubbles=n2(vP.xy*1.3)*.4+n2(vP.xy*4.1)*.3+n2(vP.xy*11.)*.3, a=(arms*1.1+churn*1.5)*start*vT.z*pow(1.-vT.y,1.5);
+  finish(vec3(.80,.86,.88)*(SUNC*.55*shadow(vP,vec3(0,0,1))+.28),vP); o.a=clamp(a*(bubbles*2.6-.55),0.,.9);
+}`,
+};
+
+export const spray = {
+  vs:
+    HEAD +
+    `
+layout(location=0) in vec4 aPos; uniform mat4 uVP; uniform float uPx; out float vA;
+void main(){ vA=1.-aPos.w; gl_Position=uVP*vec4(aPos.xyz,1.); gl_PointSize=min(uPx*(.10+.30*aPos.w)/gl_Position.w,uPx*.03); }`,
+  fs: HEAD + `in float vA; out vec4 o; void main(){ float r=length(gl_PointCoord-.5)*2.; o=vec4(.93,.96,.97,(1.-smoothstep(.2,1.,r))*vA*.6); }`,
+};
+
 const NOTHING = HEAD + 'void main(){}';
 export const depth = {
   vs: HEAD + DECODE + `layout(location=0) in vec3 aPos; uniform mat4 uVP; void main(){ gl_Position=uVP*vec4(uLo+uSpan*aPos,1.); }`,

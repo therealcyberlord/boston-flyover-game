@@ -2,7 +2,7 @@
 export const SPEED = { slow: 24, cruise: 58, boost: 150 }; // metres per second
 const CEILING = 900;
 const AREA = { x0: -4100, x1: 5600, y0: -4100, y1: 4100 };
-const CLEARANCE = 4; // the plane never gets closer than this to what is below it
+export const CLEARANCE = 2.4; // the plane's middle stays this far above whatever is below; at this height the floats just touch
 const STEP_OVER = 12; // anything lower than this is skimmed over, anything taller is a crash
 
 export const newPlane = (x, y, z, yaw, speed = SPEED.cruise) => ({

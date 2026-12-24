@@ -1,6 +1,7 @@
 // The game: keys, camera, rings and the numbers on screen.
 import { loadCity } from './render.js';
-import { fly, newPlane, SPEED } from './flight.js';
+import { fly, newPlane, CLEARANCE, SPEED } from './flight.js';
+import { newWake, moveWake } from './wake.js';
 import { LANDMARKS, START } from './landmarks.js';
 
 const $ = (id) => document.getElementById(id);
@@ -18,6 +19,7 @@ const city = await loadCity($('view'), (part) => {
 });
 
 let plane,
+  wake,
   rings,
   seconds,
   playing = false,
@@ -36,6 +38,7 @@ function roofNear(x, y) {
 }
 function restart() {
   plane = newPlane(START.x, START.y, START.z, START.yaw);
+  wake = newWake();
   rings = LANDMARKS.map((l) => ({ ...l, z: roofNear(l.x, l.y) + RING + 12, found: false }));
   seconds = 0;
   cam.fresh = true;
@@ -121,6 +124,10 @@ function play(dt) {
     $('flash').animate({ opacity: [0.9, 0] }, 600);
     note('Too close!', 'Back a few seconds', 'Turn or climb before the building.', 3);
   }
+  const top = city.heightAt(plane.x, plane.y),
+    onWater = top < 1 && city.isWater(plane.x, plane.y); // a bridge or pier is not water
+  moveWake(wake, plane, onWater ? Math.max(0, 1 - (plane.z - top - CLEARANCE) / 9) : 0, dt);
+
   noteTimer -= dt;
   if (noteTimer < 0) $('note').classList.remove('on');
 
@@ -249,7 +256,7 @@ function frame(now) {
   if (!playing) return city.draw({ ...camera(dt, time), time, scale, plane: null, rings: [] });
   play(dt);
   const left = rings.filter((r) => !r.found).sort((a, b) => distance(a) - distance(b));
-  const VP = city.draw({ ...camera(dt, time), time, scale, plane, inside, rings: left.map((r, i) => ({ ...r, near: i === 0 })) });
+  const VP = city.draw({ ...camera(dt, time), time, scale, plane, inside, wake, rings: left.map((r, i) => ({ ...r, near: i === 0 })) });
   hud(VP, left[0]);
 }
 

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fly, newPlane, SPEED } from '../src/flight.js';
+import { fly, newPlane, CLEARANCE, SPEED } from '../src/flight.js';
 
 const idle = { turn: 0, climb: 0, boost: false, slow: false };
 
@@ -25,5 +25,5 @@ test('skims the ground instead of going through it', () => {
       fly(p, { ...idle, climb: -1 }, 1 / 60, () => 0),
       false,
     );
-  assert.ok(p.z >= 4 && p.z < 5);
+  assert.ok(p.z >= CLEARANCE && p.z < CLEARANCE + 1);
 });
