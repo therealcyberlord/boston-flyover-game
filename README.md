@@ -9,8 +9,8 @@ It uses the same city, sun and sky as the Boston fly-over film, drawn live in th
 npm start
 ```
 
-Then open http://localhost:8770. It works with a keyboard or a touch screen in a current Chrome, Edge, Firefox or Safari, and loads about 110 MB.
-Tablets and phones get lighter photos and on-screen controls (stick, Slow, Fast, and buttons at the top).
+Then open http://localhost:8770. It works with a keyboard or a touch screen in a current Chrome, Edge, Firefox or Safari, and loads about 100 MB, then sharper ground photos as you fly.
+Tablets and phones get smaller sharp photos and on-screen controls (stick, Slow, Fast, and buttons at the top).
 While `npm start` is running, another device on the same Wi-Fi can open `http://<this computer's address>:8770`.
 
 | Key | Does |
@@ -36,7 +36,7 @@ Plain JavaScript and WebGL2: no libraries, no build step. Any static web host ca
 | `src/models.js` | the seaplane and rings |
 | `src/landmarks.js` | the ten places and the starting point |
 | `src/math.js` | small matrix helpers |
-| `data/` | the exported city |
+| `data/` | the exported city: small ground photos in `photos/`, sharp ones in `sharp/` |
 
 ## Exporting the city again
 

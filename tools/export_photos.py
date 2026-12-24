@@ -7,16 +7,20 @@ import bpy, sys, os, subprocess, tempfile
 import numpy as np
 
 OUT, SRC, BLEND, PART = sys.argv[sys.argv.index('--') + 1:][:4]
-OUT += '/data/photos'; TMP = os.path.join(tempfile.gettempdir(), 'boston_wet'); os.makedirs(TMP, exist_ok=True)
+OUT += '/data'; TMP = os.path.join(tempfile.gettempdir(), 'boston_wet'); os.makedirs(TMP, exist_ok=True)
 FT = 0.3048006096012192
-INNER = ['H_3', 'I_3', 'J_3', 'G_4', 'H_4', 'I_4', 'J_4', 'G_5', 'H_5', 'I_5', 'J_5']
-RING = ['F_4', 'F_5', 'F_6', 'G_2', 'G_3', 'G_6', 'H_2', 'H_6', 'I_2', 'I_6', 'J_2', 'J_6', 'K_2', 'K_3', 'K_4', 'K_5', 'K_6']
+TILES = ['F_4', 'F_5', 'F_6', 'G_2', 'G_3', 'G_4', 'G_5', 'G_6', 'H_2', 'H_3', 'H_4', 'H_5', 'H_6', 'I_2', 'I_3', 'I_4', 'I_5', 'I_6',
+         'J_2', 'J_3', 'J_4', 'J_5', 'J_6', 'K_2', 'K_3', 'K_4', 'K_5', 'K_6']
 M = 1024                                       # water mask pixels per tile
 
 def save(rgb, path, quality=80):
     h, w = rgb.shape[:2]; px = np.ones((h, w, 4), np.float32); px[..., :3] = rgb if rgb.ndim == 3 else rgb[..., None]
     im = bpy.data.images.new('out', w, h, alpha=False); im.pixels.foreach_set(px.ravel())
-    im.file_format = 'PNG' if path.endswith('png') else 'JPEG'; im.save(filepath=path, quality=quality); bpy.data.images.remove(im)
+    im.file_format = {'png': 'PNG', 'jpg': 'JPEG', 'webp': 'WEBP'}[path.rsplit('.', 1)[1]]
+    im.save(filepath=path, quality=quality); bpy.data.images.remove(im)
+def shrink(a, n):                              # true area average down to n x n
+    i = np.arange(n) * len(a) // n; count = np.diff(i, append=len(a))
+    return np.add.reduceat(np.add.reduceat(a, i, 0), i, 1) / np.outer(count, count)
 def load(path):
     im = bpy.data.images.load(path); w, h = im.size; a = np.empty(w * h * 4, np.float32); im.pixels.foreach_get(a)
     bpy.data.images.remove(im); return a.reshape(h, w, 4)[..., :3]
@@ -27,10 +31,10 @@ LUM = np.array([0.2126, 0.7152, 0.0722], np.float32)
 
 if PART == 'merge':
     atlas = np.zeros((5 * M, 6 * M), np.float32)
-    for t in INNER + RING:
+    for t in TILES:
         c, r = ord(t[0]) - ord('F'), 6 - int(t[2]); atlas[r * M:(r + 1) * M, c * M:(c + 1) * M] = np.load(f'{TMP}/{t}.npy')
     # tiles without a photo of open water (F_2, F_3) stay black
-    save(atlas[:, :], OUT + '/water.png'); print('MERGE_OK', atlas.mean()); sys.exit()
+    save(atlas, OUT + '/photos/water.png'); print('MERGE_OK', atlas.mean()); sys.exit()
 
 part, parts = int(PART), int(sys.argv[sys.argv.index('--') + 5])
 with bpy.data.libraries.load(BLEND) as (_, dst): dst.materials = ['Ground_H_4']
@@ -39,20 +43,16 @@ mk = next(n for n in nodes if n.bl_idname == 'ShaderNodeTexImage' and n.image.na
 W, H = mk.size; lawn = np.empty(W * H * 4, np.float32); mk.pixels.foreach_get(lawn); lawn = lawn.reshape(H, W, 4)[..., 0]
 sub = next(n for n in nodes if n.bl_idname == 'ShaderNodeVectorMath' and n.operation == 'SUBTRACT' and any(abs(v) > 50 for v in n.inputs[1].default_value))
 BX0, BY0 = sub.inputs[1].default_value[:2]
-LAWN = hexlin('#57773a'); FILL = to_lin(np.array([144, 176, 199]) / 255); DEEP = hexlin('#16343a')
+LAWN, FILL, DEEP = (c.astype(np.float32) for c in (hexlin('#57773a'), to_lin(np.array([144, 176, 199]) / 255), hexlin('#16343a')))
 
-for t in (INNER + RING)[part::parts]:
-    inner = t in INNER; size = 3072 if inner else 1536
-    src = f'{SRC}/bpda/x/BOS_{t}_Orthophoto_2023/BOS_{t}_Orthophoto_2023.jpg' if inner else f'{SRC}/bpda/small/BOS_{t}_Orthophoto_2023.jpg'
-    small = f'{TMP}/{t}.png'
-    subprocess.run(['sips', '-s', 'format', 'png', '-z', str(size), str(size), src, '--out', small], check=True, capture_output=True)
-    raw = to_lin(load(small)); os.remove(small)
+os.makedirs(f'{OUT}/sharp', exist_ok=True)
+
+def grade(t, size):                            # -> the graded photo and where it is water
+    src = f'{SRC}/bpda/x/BOS_{t}_Orthophoto_2023/BOS_{t}_Orthophoto_2023.jpg'
+    png = f'{TMP}/{t}.png'
+    subprocess.run(['sips', '-s', 'format', 'png', '-z', str(size), str(size), src, '--out', png], check=True, capture_output=True)
+    raw = to_lin(load(png)); os.remove(png)
     d = np.sqrt(((raw - FILL) ** 2).sum(-1)); wet = np.clip((0.09 - d) / 0.05, 0, 1)
-    k = size // M if size % M == 0 else None
-    if k: m = wet.reshape(M, k, M, k).mean((1, 3))
-    else:                                      # 1536 -> 1024: nearest sample is plenty for the outer ring
-        i = ((np.arange(M) + 0.5) * size / M).astype(int); m = wet[np.ix_(i, i)]
-    np.save(f'{TMP}/{t}.npy', m.astype(np.float32))
     # same steps as the film's shader: brightness/contrast, then saturation and value
     c = np.maximum(raw * 1.32 + (-0.06 - 0.16), 0)
     v = c.max(-1, keepdims=True); s = (v - c.min(-1, keepdims=True)) / np.maximum(v, 1e-6)
@@ -66,4 +66,12 @@ for t in (INNER + RING)[part::parts]:
         sel = np.ix_(oy, ox); f = lawn[np.ix_(iy[oy], ix[ox])][..., None] * 0.7; cc = c[sel]
         c[sel] = cc * (1 - f) + f * LAWN * np.minimum((cc @ LUM)[..., None] / 0.33, 1.6)
     c = c * (1 - wet[..., None]) + DEEP * wet[..., None]
-    save(np.clip(to_srgb(c), 0, 1), f'{OUT}/{t}.jpg'); print('PHOTO', t, size, f'water {wet.mean():.0%}', flush=True)
+    return np.clip(to_srgb(c), 0, 1), wet
+
+for t in TILES[part::parts]:
+    save(grade(t, 1536)[0], f'{OUT}/photos/{t}.jpg')
+    rgb, wet = grade(t, 5000)
+    save(rgb, f'{OUT}/sharp/{t}.webp', 60)
+    np.save(f'{TMP}/{t}.npy', shrink(wet, M).astype(np.float32))
+    print('PHOTO', t, f'water {wet.mean():.0%}', flush=True)
+    del rgb, wet

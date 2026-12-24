@@ -39,7 +39,10 @@ const WET_W = 1536,
 const TREE_NEAR = 260,
   TREE_MID = 950; // metres: full trees, then light ones, then blobs
 
-/** light: smaller photos and shadow maps, so a tablet or phone does not run out of graphics memory. */
+/**
+ * Each tile has a small ground photo, and a sharp one that is only loaded while the plane is near.
+ * light: smaller sharp photos and shadow maps, so a tablet or phone does not run out of graphics memory.
+ */
 export async function loadCity(canvas, onProgress, light) {
   const MAP = light ? 2048 : 4096;
   const gl = canvas.getContext('webgl2', { antialias: true, alpha: false, powerPreference: 'high-performance' });
@@ -117,15 +120,17 @@ export async function loadCity(canvas, onProgress, light) {
     onProgress(++done / total);
     return b;
   };
-  const pic = async (p, size) => {
+  const image = async (path, size) =>
     // rows bottom-up, so v grows to the north
-    const b = await createImageBitmap(await (await get('photos/' + p)).blob(), {
+    createImageBitmap(await (await get(path)).blob(), {
       imageOrientation: 'flipY',
       colorSpaceConversion: 'none',
       premultiplyAlpha: 'none',
       resizeWidth: size,
       resizeHeight: size,
     });
+  const pic = async (p) => {
+    const b = await image('photos/' + p);
     onProgress(++done / total);
     return b;
   };
@@ -171,7 +176,7 @@ export async function loadCity(canvas, onProgress, light) {
   await Promise.all([
     inTurn(names, 4, async (n) => addTile(n, await bin(`tiles/${n}.bin`))),
     inTurn(names, 3, async (n) => {
-      const b = await pic(n + '.jpg', light ? 1536 : undefined);
+      const b = await pic(n + '.jpg');
       tilePhotos[n] = texture(PHOTO, gl.SRGB8_ALPHA8, gl.RGBA, b);
       b.close();
     }),
@@ -502,6 +507,36 @@ export async function loadCity(canvas, onProgress, light) {
     nearShadow = shadowMap(NEAR, NEAR_HALF);
   castShadows(farShadow, 760, 0);
 
+  // ---------- sharp photos for the ground near the plane ----------
+  const sharp = new Map(), // tile name -> texture
+    broken = new Set();
+  let loading = false;
+  const away = (name, p) => {
+    const [x0, y0, size] = M.tiles[name].box;
+    return Math.hypot(x0 + size / 2 - p.x, y0 + size / 2 - p.y);
+  };
+  /** Loads one missing photo at a time, for the four tiles nearest the plane. */
+  const sharpen = (p) => {
+    if (loading) return;
+    const name = [...names]
+      .sort((a, b) => away(a, p) - away(b, p))
+      .slice(0, 4)
+      .find((n) => !sharp.has(n) && !broken.has(n));
+    if (!name) return;
+    loading = true;
+    image(`sharp/${name}.webp`, light ? 3072 : undefined)
+      .then((b) => {
+        sharp.set(name, texture(PHOTO, gl.SRGB8_ALPHA8, gl.RGBA, b));
+        b.close();
+        if (sharp.size <= 5) return; // one spare, so a border does not make it load again and again
+        const far = [...sharp.keys()].sort((a, b) => away(b, p) - away(a, p))[0];
+        gl.deleteTexture(sharp.get(far));
+        sharp.delete(far);
+      })
+      .catch(() => broken.add(name)) // keeps its small photo
+      .finally(() => (loading = false));
+  };
+
   // ---------- one frame ----------
   /** view: { eye, dir, roll, fov, time, scale (share of full sharpness), plane or null, inside, wake, rings: [{ x, y, z, near }] } */
   function draw(view) {
@@ -522,6 +557,7 @@ export async function loadCity(canvas, onProgress, light) {
       VP = mul(perspective(view.fov, w / h, 2, 45000), cam.m),
       planes = frustum(VP),
       pl = view.plane;
+    if (pl) sharpen(pl);
     gl.viewport(0, 0, w, h);
     gl.depthMask(true);
     gl.clear(gl.DEPTH_BUFFER_BIT);
@@ -544,7 +580,7 @@ export async function loadCity(canvas, onProgress, light) {
     };
     const photo = (tile, u) => {
       gl.activeTexture(gl.TEXTURE0 + PHOTO);
-      gl.bindTexture(gl.TEXTURE_2D, tilePhotos[tile.name]);
+      gl.bindTexture(gl.TEXTURE_2D, sharp.get(tile.name) ?? tilePhotos[tile.name]);
       gl.uniform3fv(u.uBox, tile.box);
     };
     const one = [1, 1, 1];
