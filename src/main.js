@@ -352,21 +352,27 @@ function hud(VP, target) {
 // ---------- loop ----------
 const distance = (r) => Math.hypot(r.x - plane.x, r.y - plane.y);
 let recent = [],
-  before = Infinity,
+  before = null, // the last step down: { mean, scale } as they were
+  stopped = false,
   last = performance.now();
-/** If the computer cannot keep up, draw half the pixels. If that does not help (Low Power Mode caps browsers at 30 a second), undo it. */
+/** If frames are being missed, draw fewer pixels. If a step does not help (some browsers cap at 30 a second), undo it and stop. */
 function keepSmooth(ms) {
   recent.push(ms);
   if (recent.length < 75) return;
-  const typical = recent.sort((a, b) => a - b)[37];
+  const mean = // without the 5 slowest, so single hiccups do not count
+    recent
+      .sort((a, b) => a - b)
+      .slice(0, 70)
+      .reduce((sum, v) => sum + v) / 70;
   recent = [];
-  if (typical <= 21 || before === 0) return;
-  if (typical > before * 0.9) {
-    scale /= 0.7;
-    before = 0; // stop trying
-  } else if (scale > 0.5) {
-    before = typical;
-    scale *= 0.7;
+  if (stopped) return;
+  if (mean <= 18.5) before = null;
+  else if (before && mean > before.mean * 0.9) {
+    scale = before.scale;
+    stopped = true;
+  } else {
+    before = scale > 0.5 ? { mean, scale } : null;
+    scale = Math.max(0.5, scale * Math.max(0.7, Math.sqrt(15 / mean)));
   }
 }
 function frame(now) {
