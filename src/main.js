@@ -12,6 +12,16 @@ const coarse = matchMedia('(pointer: coarse)').matches; // touch: no focus ring 
 const stillMenu = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
+// before the city loads, so the settings work while you wait
+for (const box of document.querySelectorAll('#menu input')) {
+  const key = `flyover-${box.id}`,
+    saved = localStorage.getItem(key);
+  if (saved) box.checked = saved === 'true';
+  box.addEventListener('change', () => localStorage.setItem(key, box.checked));
+}
+$('settings').addEventListener('click', () => showSettings(true));
+$('done').addEventListener('click', () => showSettings(false));
+
 const city = await loadCity(
   $('view'),
   (part) => {
@@ -200,6 +210,7 @@ function setPlaying(on) {
 
 function showSettings(on) {
   document.body.classList.toggle('settings', on);
+  document.querySelector('h1').style.animation = 'none'; // or the title rises again each time the settings close
   if (!coarse) $(on ? 'rate' : 'settings').focus();
 }
 
@@ -380,12 +391,6 @@ function keepSmooth(ms) {
     scale = Math.max(0.5, scale * Math.max(0.7, Math.sqrt(15 / mean)));
   }
 }
-for (const box of document.querySelectorAll('#menu input')) {
-  const key = `flyover-${box.id}`,
-    saved = localStorage.getItem(key);
-  if (saved) box.checked = saved === 'true';
-  box.addEventListener('change', () => localStorage.setItem(key, box.checked));
-}
 $('sound').addEventListener('change', playSound);
 const uncapped = $('uncapped');
 uncapped.addEventListener('change', () => {
@@ -428,8 +433,6 @@ function frame(now) {
 
 restart();
 $('go').addEventListener('click', () => setPlaying(true));
-$('settings').addEventListener('click', () => showSettings(true));
-$('done').addEventListener('click', () => showSettings(false));
 $('go').disabled = false;
 $('goText').textContent = 'Fly';
 if (!coarse) $('go').focus();

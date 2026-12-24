@@ -243,9 +243,15 @@ a {
   .settings #menu {
     background: linear-gradient(0deg, rgb(15 32 41 / 0.96) 0, rgb(15 32 41 / 0.92) 40%, rgb(15 32 41 / 0) 66%);
   }
-  .paused #go {
-    min-width: 0; /* so Settings fits beside it on a phone */
+  #go,
+  #settings {
+    min-width: 0; /* so both fit side by side on a phone */
+    padding-inline: 20px;
   }
+  #go {
+    flex: 1;
+  }
+  .buttons,
   #done {
     align-self: stretch;
     max-width: 500px; /* as wide as the rows */
@@ -280,8 +286,7 @@ a {
   }
 }
 @media (prefers-reduced-motion: no-preference) {
-  /* not when paused: it would replay each time the settings open or close */
-  body:not(.paused) h1 {
+  h1:not(.opt) {
     animation: rise 1.2s 0.3s cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
   }
 }
