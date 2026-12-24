@@ -354,6 +354,7 @@ function hud(VP, target) {
   $('marker').hidden = !target;
   if (!target) return;
   let { x, y, behind } = spot(target);
+  if (behind) y = 0; // points to the side: turn round, not dive
   const low = h - $('gauges').offsetTop + 40, // the name stays above the numbers
     edge = Math.max(Math.abs(x) / (1 - 260 / w), Math.abs(y) / (1 - (2 * low) / h)),
     off = behind || edge > 1; // leaves room for the name
