@@ -489,7 +489,8 @@ def beam(a, b, w, cls):
     return soup(*loft([[q + s + u, q - s + u, q - s - u, q + s - u] for q in (a, b)]), cls)
 
 def containers(soups, ground, n_classes, tile_of, colours):
-    """Stacks at Conley terminal, read off the aerial photo: rows are found per 60 m, boxes along each at 1 m steps."""
+    """Stacks at Conley terminal, read off the aerial photo: rows are found per 60 m, boxes along each at 1 m steps.
+    What that misses is listed in spots.json: x, y, length (below 0: lying north-south), colour, height (below 0: nothing stands there)."""
     size = 2500; tiles = {t: photo(t, size) for t in ('J_5', 'K_5')}
     def look(q):
         rgb = np.zeros(q.shape[:-1] + (3,), np.float32)
@@ -506,26 +507,34 @@ def containers(soups, ground, n_classes, tile_of, colours):
     xy = np.stack(np.meshgrid(u, v, indexing='ij'), -1) @ R; rgb = look(xy)
     k = np.clip(((xy - lo) // 40).astype(int), 0, np.array(ground_colour.shape[:2]) - 1); bg = ground_colour[k[..., 0], k[..., 1]]
     sat, lum, off = np.ptp(rgb, axis=-1), rgb.mean(-1), np.linalg.norm(rgb - bg, axis=-1)
-    coloured = ((sat > 0.22) & (off > 0.18)) | ((rgb[..., 0] - rgb[..., 2] > 0.15) & (off > 0.12))      # the second: dark red and brown
+    r, g, b = (rgb[..., i] for i in range(3))
+    coloured = ((sat > 0.22) & (off > 0.18)) | ((r - b > 0.15) & (off > 0.12))                # red, brown, orange, cream
+    coloured |= ((g - r > 0.05) | (b - r > 0.1)) & (off > 0.08) & (lum > 0.46) | (r - b > 0.07) & (lum < 0.45)   # teal, blue; dark brown
     white = ~coloured & (lum > 0.8) & (lum - bg.mean(-1) > 0.22)
     for j in range(len(v)):                                             # white lines longer than 3 boxes are crane lanes
         edge = np.flatnonzero(np.diff(np.r_[0, white[:, j], 0]))
         for a, b in edge.reshape(-1, 2):
             if b - a > 37: white[a:b, j] = False
-    hit = (coloured | white) & ((xy >= lo) & (xy <= hi)).all(-1) & ~on(occupancy({t: soups.get(t, []) for t in tiles}, 2, n_classes), xy, 2)
+    mask = coloured | white
+    for keep in (np.all, np.any):                                       # drop what is narrower than 1.5 m: the painted lines
+        mask = keep([np.roll(mask, k, 1) for k in range(-2, 3)], axis=0)
+    lane = ((lum > 0.78) & (xy[..., 1] > -1815)).sum(0) > 0.72 * np.maximum((xy[..., 1] > -1815).sum(0), 1)      # painted lane edges
+    hit = mask & ~lane & ((xy >= lo) & (xy <= hi)).all(-1) & ~on(occupancy({t: soups.get(t, []) for t in tiles}, 2, n_classes), xy, 2)
 
     def shade(c):
         r, gr, b = c.tolist(); h, s, val = colorsys.rgb_to_hsv(r, gr, b)
-        if s < 0.18: return 6 if val > 0.72 else 7
+        if s < (0.09 if gr > r + 0.05 else 0.18): return 6 if val > 0.72 else 7     # pale teal is not white
         if h < 0.045 or h > 0.9: return 0
         if h < 0.11: return 1 if val > 0.72 and s > 0.45 else 0
         return 2 if h < 0.19 else 5 if h < 0.5 else 4 if val > 0.62 else 3
 
     found = []                                                          # u0, u1, v, colour
     for at in range(0, len(u), 60):
-        part = slice(at, at + 60); smooth = np.convolve(hit[part].mean(0), np.ones(8) / 8, 'same')
-        while smooth.max() > 0.07:
-            j = int(smooth.argmax()); smooth[max(j - 8, 0):j + 9] = 0
+        part = slice(at, at + 60); left = hit[part].mean(0)              # what no row has taken yet
+        while True:
+            smooth = np.convolve(left, np.ones(8) / 8, 'same'); j = int(smooth.argmax())
+            if smooth[j] <= 0.06: break
+            left[max(j - 4, 0):j + 5] = 0
             if not 2 <= j < len(v) - 2: continue
             row = hit[part][:, [j - 2, j, j + 2]].sum(1) >= 2
             code = np.array([shade(rgb[at + i, j - 2:j + 3][hit[at + i, j - 2:j + 3]].mean(0)) if row[i] else -1 for i in range(len(row))])
@@ -538,17 +547,26 @@ def containers(soups, ground, n_classes, tile_of, colours):
     vivid = np.array([(a, b, c) for a, b, c, col in found if col < 6])
     found = [f for f in found if f[3] < 6 or ((np.abs(vivid[:, 2] - f[2]) < 3.5) & (vivid[:, 0] < f[1] + 13) & (vivid[:, 1] > f[0] - 13)).any()]
 
+    boxes = []                                                          # u0, u1, v0, v1, colour, height
+    for x, y, long, col, tall in spots()['containers']:
+        (a, c), du, dv = np.array([x, y]) @ R.T, long / 2 if long > 0 else 1.2, 1.2 if long > 0 else -long / 2
+        boxes.append((a - du, a + du, c - dv, c + dv, col, tall))
+    boxes += [(a, b, c - 1.2, c + 1.2, col, 0) for a, b, c, col in found
+              if not any(h[0] < (a + b) / 2 < h[1] and h[2] < c < h[3] for h in boxes)]
+
     out, done = [], []
-    for a, b, c, col in sorted(found, key=lambda f: -f[2]):             # north first: it casts the shadow that shows
+    for a, b, c0, c1, col, listed in sorted((f for f in boxes if f[5] >= 0), key=lambda f: -f[2]):        # north first: it casts the shadow that shows
+        c = (c0 + c1) / 2
         north = [t for x0, x1, y, t in done if 1 < y - c < 3.8 and min(b, x1) - max(a, x0) > 0.5 * (b - a)]
-        if north: tall = north[0]
+        if listed: tall = listed
+        elif north: tall = north[0]
         else:
             i = (np.clip(np.array([0.3, 0.5, 0.7]) * (b - a) + a - u[0], 0, len(u) - 1)).astype(int); j = int((c + 1.3 - v[0]) / 0.3)
             dark = np.median(lum[i, j:j + 34], 0) < 0.3; start = int(dark[:7].argmax()) if dark[:7].any() else len(dark)
             L = 0.3 * (np.argmin(np.r_[dark[start:], False]) if start < len(dark) else 0)
             tall = 1 + int(L > 2.2) + int(L > 4.4) + int(L > 6.6)
         done.append((a, b, c, tall))
-        p = np.array([(a, c - 1.2), (b, c - 1.2), (b, c + 1.2), (a, c + 1.2)]) @ R
+        p = np.array([(a, c0), (b, c0), (b, c1), (a, c1)]) @ R
         mid = p.mean(0); z = ground.z(*mid, tile_of(*mid)) or 0.4
         out.append(soup(*house(p, z, 2.6 * tall, 0, False, low=0, seed=0)[:2], colours[col]))
     print(f'containers: {len(out)} boxes, {sum(len(s[1]) for s in out)} triangles')
