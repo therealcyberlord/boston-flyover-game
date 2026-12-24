@@ -38,7 +38,8 @@ const CITY = { x0: -3810, y0: -3810, w: 9144, h: 7620 };
 const WET_W = 1536,
   WET_H = 1280;
 const TREE_NEAR = 260,
-  TREE_MID = 950; // metres: full trees, then light ones, then blobs
+  TREE_MID = 950, // metres: full trees, then light ones, then blobs
+  TREE_FAR = 2200; // from here on half of the blobs is enough
 
 /**
  * Each tile has a small ground photo, and a sharp one that is only loaded while the plane is near.
@@ -649,7 +650,7 @@ export async function loadCity(canvas, onProgress, light) {
     for (const [start, n, mid, rad] of T.groups) {
       if (!sees(planes, mid, rad)) continue;
       const d = Math.hypot(mid[0] - eye[0], mid[1] - eye[1], mid[2] - eye[2]) - rad;
-      if (d > TREE_MID) push(farTrees, start, n[0] + n[1] + n[2] + n[3]);
+      if (d > TREE_MID) push(farTrees, start, d > TREE_FAR ? n[0] + n[1] : n[0] + n[1] + n[2] + n[3]);
       else {
         const set = d < TREE_NEAR ? nearTrees : midTrees;
         let s = start;
