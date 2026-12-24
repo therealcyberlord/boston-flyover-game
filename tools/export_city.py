@@ -1,0 +1,229 @@
+"""Turn the Blender city into small binary files the game can load.
+  Blender -b boston_park.blend --python-exit-code 1 -P tools/export_city.py -- <project folder>
+
+Coordinates stay as in Blender: metres, x east, y north, z up, origin at the centre of tile H_4.
+Vertex, 12 bytes: x y z uint16 (inside the chunk's box) | normal 2 x int8 (octahedral) | class seed base bh uint8
+Every face-level value is read from the triangle's FIRST vertex (flat shading), so walls can share corners.
+"""
+import bpy, sys, os, json, math, time
+import numpy as np
+
+OUT = os.path.join(sys.argv[sys.argv.index('--') + 1], 'data')
+os.makedirs(OUT + '/tiles', exist_ok=True)
+CLASSES = ['glass', 'office', 'brick', 'brownstone', 'limestone', 'mirror', 'pru', 'granite', 'gold', 'concrete']
+SOLID = 10                                    # class ids from here on are plain colours, listed in the manifest
+FT = 0.3048006096012192
+CELL = 381.0                                  # chunk size in metres: a quarter of a photo tile
+TERRAIN_KEEP = 0.16                           # share of terrain triangles kept
+BASE0 = -8.0                                  # base height is stored as (base - BASE0) * 4
+t0 = time.time()
+rng = np.random.default_rng(7)
+dg = bpy.context.evaluated_depsgraph_get()
+D = bpy.data
+
+def tile_box(t):                              # scene metres: x0, y0, size
+    col, row = t.split('_')
+    return ((40000 + (ord(col) - ord('H')) * 5000 - 42500) * FT, (50000 - (int(row) - 4) * 5000 - 52500) * FT, 5000 * FT)
+
+def oct8(n):
+    """Unit normals -> 2 signed bytes."""
+    n = n / np.maximum(np.abs(n).sum(1, keepdims=True), 1e-9)
+    xy = n[:, :2].copy(); neg = n[:, 2] < 0
+    s = np.where(xy >= 0, 1.0, -1.0)
+    xy[neg] = ((1 - np.abs(n[:, 1::-1])) * s)[neg]
+    return np.clip(np.round(xy * 127), -127, 127).astype(np.int8)
+
+def get(coll, name, typ, width=1):
+    a = np.zeros(len(coll) * width, dtype=typ); coll.foreach_get(name, a)
+    return a.reshape(-1, width) if width > 1 else a
+
+def triangles(me):
+    me.calc_loop_triangles(); lt = me.loop_triangles
+    co = get(me.vertices, 'co', np.float32, 3)
+    return co, get(lt, 'vertices', np.int32, 3), get(lt, 'loops', np.int32, 3), get(lt, 'polygon_index', np.int32), get(lt, 'normal', np.float32, 3)
+
+solids = []                                   # [name, linear rgb, roughness, metallic]
+def solid(name, rgb, rough=0.8, metal=0.0):
+    solids.append([name, [round(float(c), 4) for c in rgb[:3]], rough, metal]); return SOLID + len(solids) - 1
+def lin(h):
+    c = [int(h[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+    return [x / 12.92 if x <= 0.04045 else ((x + 0.055) / 1.055) ** 2.4 for x in c]
+
+# ---------------- buildings: gather every triangle with its face values ----------------
+def building_soup(o):
+    me = o.data; co, tv, tl, tp, tn = triangles(me)
+    slot = np.array([CLASSES.index(s.material['cls']) for s in o.material_slots])
+    cls = slot[get(me.polygons, 'material_index', np.int32)][tp].astype(np.uint8)
+    val = lambda n: get(me.attributes[n].data, 'value', np.float32)[tp] if n in me.attributes else np.zeros(len(tp), np.float32)
+    seed, bh = val('seed'), val('bh')
+    if 'facade' in me.uv_layers:
+        uv = get(me.uv_layers['facade'].data, 'uv', np.float32, 2)
+        base = co[tv[:, 0], 2] - uv[tl[:, 0], 1]
+        base = np.where(np.abs(tn[:, 2]) < 0.5, base, 0.0)
+    else: base = np.zeros(len(tp), np.float32)
+    return co, tv, tn, cls, seed, base, bh, get(me.vertices, 'normal', np.float32, 3)
+
+def solid_soup(o, class_of_face):
+    me = o.data; co, tv, _, tp, tn = triangles(me)
+    R = np.array(o.matrix_world.to_3x3()); cls = class_of_face[tp]
+    z = np.zeros(len(tp), np.float32)
+    return co @ R.T + np.array(o.matrix_world.translation), tv, tn @ R.T, cls.astype(np.uint8), z, z, z, get(me.vertices, 'normal', np.float32, 3) @ R.T
+
+def pack_chunk(co, tv, nrm8, attrs, vertex_nrm8):
+    """Share vertices, then give each triangle a first vertex that carries its own face values."""
+    used, inv = np.unique(tv.ravel(), return_inverse=True)
+    tri = inv.reshape(-1, 3); p = co[used]
+    lo, hi = p.min(0), p.max(0); span = np.maximum(hi - lo, 0.01)
+    face = np.concatenate([nrm8.view(np.uint8), attrs], 1)             # 6 bytes per triangle
+    key = np.zeros(len(tri), np.int64)
+    for k in range(6): key = key * 256 + face[:, k]
+    owner = [-1] * len(p); src = list(range(len(p))); vface = [0] * len(p)
+    out = np.empty_like(tri); T, K = tri.tolist(), key.tolist()
+    copies = {}
+    for f, ((a, b, c), k) in enumerate(zip(T, K)):
+        if owner[a] == k or owner[a] == -1: v = a; r = (a, b, c)
+        elif owner[b] == k or owner[b] == -1: v = b; r = (b, c, a)
+        elif owner[c] == k or owner[c] == -1: v = c; r = (c, a, b)
+        else:
+            v = copies.get((a, k))
+            if v is None: v = len(src); src.append(a); owner.append(k); vface.append(f); copies[(a, k)] = v
+            r = (v, b, c)
+        if owner[v] == -1: owner[v] = k; vface[v] = f
+        out[f] = r
+    buf = np.zeros((len(src), 12), np.uint8)
+    q = np.round((p[src] - lo) / span * 65535).astype(np.uint16)
+    buf[:, 0:6] = q.view(np.uint8).reshape(-1, 6); buf[:, 6:12] = face[vface]
+    gold = buf[:, 8] == CLASSES.index('gold')                           # the State House dome is the one smooth surface
+    buf[gold, 6:8] = vertex_nrm8[used][src][gold].view(np.uint8)
+    return buf, out, lo, span
+
+def chunks_of(tri_xy):
+    """Split triangles into grid cells, then halve any cell too big for 16-bit indices."""
+    cx, cy = np.floor(tri_xy / CELL).astype(int).T
+    _, g = np.unique(cx * 10007 + cy, return_inverse=True)
+    todo = [np.flatnonzero(g == i) for i in range(g.max() + 1)]
+    while todo:
+        idx = todo.pop()
+        if len(idx) > 60000:
+            xy = tri_xy[idx]; ax = int(np.ptp(xy[:, 1]) > np.ptp(xy[:, 0])); m = np.median(xy[:, ax]); a = xy[:, ax] <= m
+            todo += [idx[a], idx[~a]]
+        else: yield np.sort(idx)
+
+manifest = {'tiles': {}, 'classes': CLASSES, 'base0': BASE0}
+C = {}
+for n in ('SwanWhite', 'SwanBench', 'Granite', 'Bronze'):
+    b = next(x for x in D.materials[n].node_tree.nodes if x.bl_idname == 'ShaderNodeBsdfPrincipled')
+    C[n] = solid(n, b.inputs['Base Color'].default_value, round(b.inputs['Roughness'].default_value, 3), round(b.inputs['Metallic'].default_value, 3))
+C['PoolWater'] = solid('PoolWater', lin('#4c9fb0'), 0.05)
+FLOWERS = [solid(f'Flower{i}', lin(h)) for i, h in enumerate(('#c3303a', '#e27aa6', '#f0c540', '#f3efe6', '#e2672e', '#9b4fb0'))]
+manifest['solids'] = solids
+
+soups = {}
+def tile_of(x, y):
+    return f"{chr(ord('H') + math.floor((x / FT + 2500) / 5000))}_{4 - math.floor((y / FT + 2500) / 5000)}"
+def add_solid(s): soups.setdefault(tile_of(*s[0][:, :2].mean(0)), []).append(s)
+for o in D.objects:
+    if o.name.startswith(('Buildings_', 'BuildingsOSM_')): soups.setdefault(o.name.split('_', 1)[1], []).append(building_soup(o))
+    elif o.name in ('PruMast', 'StateHouseDome'):
+        soups[o.material_slots[0].name.split('_', 1)[1]].append(building_soup(o))
+    elif o.name in ('SwanBoat0', 'SwanBoat1', 'SwanBoat2', 'WashingtonStatue', 'FrogPond'):
+        add_solid(solid_soup(o, np.array([C[m.material.name] for m in o.material_slots])[get(o.data.polygons, 'material_index', np.int32)]))
+    elif o.name == 'FlowerBeds':
+        bed = get(o.data.attributes['bed'].data, 'value', np.float32)
+        add_solid(solid_soup(o, np.array(FLOWERS)[np.searchsorted((0.2, 0.4, 0.55, 0.7, 0.85), bed, side='right')]))
+
+n_tri = n_bytes = 0
+terrain = {o.name.split('_', 1)[1]: o for o in D.objects if o.name.startswith('Terrain_')}
+for t in sorted(set(soups) | set(terrain)):
+    data = bytearray()
+    def put(arr):                             # append, padded to 4 bytes; returns where it starts
+        at = len(data); data.extend(arr.tobytes()); data.extend(b'\0' * (-len(data) % 4)); return at
+    entry = {'box': [round(v, 3) for v in tile_box(t)], 'chunks': [], 'terrain': []}
+    if t in soups:
+        off = 0; parts = []
+        for s in soups[t]: parts.append((s[0], s[1] + off) + s[2:]); off += len(s[0])
+        co, tv, nr, cls, seed, base, bh, vn = (np.concatenate([p[i] for p in parts]) for i in range(8))
+        area = np.linalg.norm(np.cross(co[tv[:, 1]] - co[tv[:, 0]], co[tv[:, 2]] - co[tv[:, 0]]), axis=1)
+        keep = area > 1e-4
+        tv, nr, cls, seed, base, bh = (a[keep] for a in (tv, nr, cls, seed, base, bh))
+        n8, vn8 = oct8(nr), oct8(vn)
+        at = np.stack([cls, np.round(seed * 255).astype(np.uint8), np.clip(np.round((base - BASE0) * 4), 0, 255).astype(np.uint8), np.clip(np.round(bh), 0, 255).astype(np.uint8)], 1)
+        cen = co[tv].mean(1)
+        for idx in chunks_of(cen[:, :2]):
+            buf, tri, lo, span = pack_chunk(co, tv[idx], n8[idx], at[idx], vn8)
+            assert len(buf) <= 65535, len(buf)
+            entry['chunks'].append({'v': put(buf), 'nv': len(buf), 'i': put(tri.astype(np.uint16)), 'ni': tri.size,
+                                    'lo': [round(float(x), 3) for x in lo], 'span': [round(float(x), 3) for x in span]})
+            n_tri += len(tri)
+    if t in terrain:
+        o = terrain[t]
+        m = o.modifiers.new('thin', 'DECIMATE'); m.ratio = TERRAIN_KEEP
+        dg.update(); ev = o.evaluated_get(dg); me = ev.to_mesh()
+        co, tv, _, _, _ = triangles(me); vn = oct8(get(me.vertices, 'normal', np.float32, 3))
+        for idx in chunks_of(co[tv].mean(1)[:, :2]):
+            used, inv = np.unique(tv[idx].ravel(), return_inverse=True)
+            p = co[used]; lo, hi = p.min(0), p.max(0); span = np.maximum(hi - lo, 0.01)
+            buf = np.zeros((len(used), 8), np.uint8)
+            buf[:, :6] = np.round((p - lo) / span * 65535).astype(np.uint16).view(np.uint8).reshape(-1, 6); buf[:, 6:8] = vn[used].view(np.uint8)
+            assert len(buf) <= 65535
+            entry['terrain'].append({'v': put(buf), 'nv': len(buf), 'i': put(inv.astype(np.uint16)), 'ni': len(inv),
+                                     'lo': [round(float(x), 3) for x in lo], 'span': [round(float(x), 3) for x in span]})
+            n_tri += len(inv) // 3
+        ev.to_mesh_clear(); o.modifiers.remove(m)
+    open(f'{OUT}/tiles/{t}.bin', 'wb').write(data); n_bytes += len(data); manifest['tiles'][t] = entry
+    print(f"{t}: {len(entry['chunks'])} building chunks, {len(entry['terrain'])} terrain chunks, {len(data) / 1e6:.1f} MB ({time.time() - t0:.0f}s)", flush=True)
+
+# ---------------- flat layers: land (per photo tile) and rivers ----------------
+blob = b''; land = {}
+me = D.objects['Land'].data; co, tv, _, tp, _ = triangles(me)
+mi = get(me.polygons, 'material_index', np.int32)[tp]; far = None
+for i, s in enumerate(D.objects['Land'].material_slots):
+    sel = tv[mi == i]
+    if not len(sel): continue
+    name = 'far' if s.material.name == 'FarLand' else s.material.name[7:]
+    if name == 'far': far = sel
+    b = co[sel.ravel(), :2].astype(np.float32).tobytes(); land[name] = [len(blob) // 8, sel.size]; blob += b
+rco, rtv, *_ = triangles(D.objects['Rivers'].data)
+manifest['flat'] = {'land': land, 'rivers': [len(blob) // 8, rtv.size], 'zLand': 0.4, 'zRivers': 0.45, 'zSea': 0.3}
+open(f'{OUT}/flat.bin', 'wb').write(blob + rco[rtv.ravel(), :2].astype(np.float32).tobytes())
+
+# ---------------- trees: positions, plus the tree models ----------------
+def tree_points(o, attrs=('variant', 'scale', 'rot')):
+    me = o.data; co = get(me.vertices, 'co', np.float32, 3)
+    var, sc, rot = (get(me.attributes[a].data, 'value', np.int32 if a == 'variant' else np.float32) for a in attrs)
+    ok = sc > 0.01; return co[ok], var[ok], sc[ok], rot[ok]
+pc, pv, ps, pr = tree_points(D.objects['Trees']); wc, wv, ws, wr = tree_points(D.objects['Willows'])
+cell = np.floor(pc[:, 0] / 190.5).astype(int) * 10007 + np.floor(pc[:, 1] / 190.5).astype(int)
+order = np.lexsort((pv, cell)); pc, pv, ps, pr, cell = (a[order] for a in (pc, pv, ps, pr, cell))
+rec = lambda c, s, r: np.column_stack([c, s, r, rng.random(len(c))]).astype(np.float32)
+groups = []
+for c in np.unique(cell):                      # one record per map cell: start, count per variant, box centre
+    i = np.flatnonzero(cell == c); p = pc[i]; mid = (p.min(0) + p.max(0)) / 2
+    groups.append([int(i[0]), [int((pv[i] == k).sum()) for k in range(4)], [round(float(x), 1) for x in mid], round(float(np.linalg.norm(p - mid, axis=1).max() + 14), 1)])
+worder = np.argsort(wv, kind='stable')
+open(f'{OUT}/trees.bin', 'wb').write(rec(pc, ps, pr).tobytes() + rec(wc, ws, wr)[worder].tobytes())
+models = []; blob = b''
+for name in [f'TreeVariants{i}' for i in range(4)] + [f'WillowVariants{i}' for i in range(2)]:
+    me = D.objects[name].data; co, tv, _, tp, _ = triangles(me); vn = get(me.vertices, 'normal', np.float32, 3)
+    kind = np.array([{'Bark': 1, 'Leaves': 0, 'WillowLeaves': 2}[m.name] for m in me.materials])[get(me.polygons, 'material_index', np.int32)][tp]
+    v = tv.ravel(); b = np.column_stack([co[v], vn[v], np.repeat(kind, 3)]).astype(np.float32)
+    models.append([len(blob) // 28, len(b)]); blob += b.tobytes()
+open(f'{OUT}/treemodels.bin', 'wb').write(blob)
+manifest['trees'] = {'count': len(pc), 'groups': groups, 'willows': [int((wv == k).sum()) for k in range(2)], 'models': models}
+
+# ---------------- distant filler city: simple boxes on the land around the modelled tiles ----------------
+lco = get(D.objects['Land'].data.vertices, 'co', np.float32, 3)[:, :2]
+A, B, Cc = lco[far[:, 0]], lco[far[:, 1]], lco[far[:, 2]]
+area = np.abs((B[:, 0] - A[:, 0]) * (Cc[:, 1] - A[:, 1]) - (B[:, 1] - A[:, 1]) * (Cc[:, 0] - A[:, 0])) / 2
+N = 700000; f = rng.choice(len(far), N, p=area / area.sum()); r1, r2 = np.sqrt(rng.random(N)), rng.random(N)
+p = A[f] * (1 - r1)[:, None] + B[f] * (r1 * (1 - r2))[:, None] + Cc[f] * (r1 * r2)[:, None]
+d = np.maximum(np.maximum(-3810 - p[:, 0], p[:, 0] - 5334), np.maximum(-3810 - p[:, 1], p[:, 1] - 3810))   # metres outside the tiles
+dens = N / area.sum(); want = 0.0011 * np.exp(-np.maximum(d, 0) / 1500)
+p, d = p[rng.random(N) < want / dens], None
+n = len(p); yaw = np.round((np.sin(p[:, 0] / 1700) + np.cos(p[:, 1] / 1300)) * 2) * 0.4
+tall = rng.random(n) > 0.96; h = np.where(tall, rng.uniform(18, 45, n), rng.uniform(5, 14, n))
+open(f'{OUT}/sprawl.bin', 'wb').write(np.column_stack([p, yaw, rng.uniform(10, 26, n), rng.uniform(10, 26, n), h, rng.random(n)]).astype(np.float32).tobytes())
+manifest['sprawl'] = n
+
+json.dump(manifest, open(f'{OUT}/manifest.json', 'w'), separators=(',', ':'))
+print(f'EXPORT_OK {n_tri} triangles, tiles {n_bytes / 1e6:.0f} MB, {len(pc)} trees, {len(wc)} willows, {n} filler boxes ({time.time() - t0:.0f}s)')
