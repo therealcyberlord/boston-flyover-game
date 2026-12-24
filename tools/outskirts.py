@@ -57,6 +57,8 @@ def aerodrome(): return scene_xy(next(e for e in osm('rest') if e.get('tags', {}
 
 def parks(): return [scene_xy(e['geometry']) for e in things() + osm('rest') if e['type'] == 'way' and e.get('tags', {}).get('leisure') == 'park']
 
+BUSHES = []                                   # brush on East Boston's rail slope, filled by landmark_fixes
+
 def circle(x, y, r, n=16):
     a = np.arange(n) * 2 * math.pi / n
     return np.column_stack([x + r * np.cos(a), y + r * np.sin(a)])
@@ -622,7 +624,7 @@ def ships(white, grey, black, red, deck):
 def harbour(soups, ground, tiles, CLASSES, tile_of, solid, lin, colour):
     """Everything that is not a plain building."""
     concrete = CLASSES.index('concrete')
-    for n, rgb, r, m in (('Limestone', lin('#cfc8b8'), 0.7, 0), ('FenwayGreen', (0.03, 0.09, 0.06), 0.8, 0), ('RailSilver', lin('#c4c8cc'), 0.35, 0.6), ('Freight', lin('#6e6259'), 0.8, 0), ('BusWhite', lin('#e9e4c4'), 0.5, 0)):
+    for n, rgb, r, m in (('Limestone', lin('#cfc8b8'), 0.7, 0), ('FenwayGreen', (0.03, 0.09, 0.06), 0.8, 0), ('RailSilver', lin('#c4c8cc'), 0.35, 0.6), ('Freight', lin('#6e6259'), 0.8, 0), ('BusWhite', lin('#e9e4c4'), 0.5, 0), ('Earth', lin('#6b5d3e'), 0.95, 0)):
         colour[n] = solid(n, rgb, r, m)
     steel, hull, rust, orange, green, stack = (solid(n, lin(h), r) for n, h, r in (('CraneSteel', '#7d93a8', 0.5), ('HullBlack', '#1d1e20', 0.6),
         ('BoxRust', '#8e4535', 0.6), ('BoxOrange', '#c8682c', 0.6), ('BoxGreen', '#2f7d5c', 0.6), ('StackGrey', '#b9b7b0', 0.9)))
@@ -927,6 +929,24 @@ def landmark_fixes(soups, ground, tile_of, CLASSES, colour):
         s[3][j] = np.where(inward, green, brick); s[6][j] = 0
     for s, j, _ in faces(have, square(-2740, -1156, -2655, -1104), 0):         # the corner outside the outline that stayed beige
         j = j[(s[3][j] == limestone) & (np.abs(s[2][j, 2]) < 0.5)]; s[3][j] = brick; s[6][j] = 0
+    # East Boston's rail cut is a slope with brush, not a concrete wall: earth, its foot 5 m out towards the tracks
+    a, along = np.array([4060, 2681]), np.array([1, 1]) / math.sqrt(2)           # the tracks' axis (the map data has no rails)
+    slope = []
+    for s, j, _ in faces(have, square(4060, 2720, 4300, 2900), 0):
+        j = j[(s[3][j] == granite) & (np.abs(s[2][j, 2]) < 0.5) & (np.abs(s[2][j, :2] @ along) < 0.5)]
+        h = s[0][s[1][j], 2]
+        for v in np.unique(s[1][j][h < h.max(1, keepdims=True) - 1]):
+            p = s[0][v, :2]
+            to = a + along * ((p - a) @ along) - p; d = np.linalg.norm(to)
+            if 2 < d < 20: s[0][v, :2] = p + to / d * min(5, d - 2)
+        t = s[0][s[1][j]]; n = np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0])
+        s[2][j] = n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9)
+        s[7][s[1][j]] = s[2][j][:, None]; s[3][j] = colour['Earth']
+        t = s[0][s[1][j]]; slope += list(t[((a - t.mean(1)[:, :2]) * s[2][j, :2]).sum(1) > 0])        # the faces the tracks see
+    t = np.array(slope); area = np.cumsum(np.linalg.norm(np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0]), axis=1))
+    i = np.arange(30); q = t[np.searchsorted(area, (i + 0.5) / 30 * area[-1])]
+    r, v = np.sqrt(i * 0.618 % 1), i * 0.414 % 1
+    BUSHES[:] = q[:, 0] * (1 - r)[:, None] + q[:, 1] * (r * (1 - v))[:, None] + q[:, 2] * (r * v)[:, None] - (0, 0, 0.6)
     z = z_at(*field); out['Fenway'] = []
     for x, y in ((-2660, -1102), (-2580, -1102), (-2515, -1126), (-2503, -1190), (-2565, -1237), (-2645, -1256), (-2699, -1205), (-2699, -1143)):
         turn = math.degrees(math.atan2(field[1] - y, field[0] - x)) + 90

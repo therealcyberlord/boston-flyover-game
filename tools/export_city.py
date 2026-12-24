@@ -273,6 +273,8 @@ def by_cell(c, v):
 order = by_cell(pc, pv)[0]; pc, pv, ps, pr = (a[order] for a in (pc, pv, ps, pr))
 rec = lambda c, s, r, k: np.column_stack([c, s, r, k]).astype(np.float32)
 pc, pv, ps, pr, pk = (np.concatenate(a) for a in zip((pc, pv, ps, pr, pk), new))
+i = np.arange(len(outskirts.BUSHES))                                                          # small trees, no random draws
+pc, pv, ps, pr, pk = (np.concatenate(a) for a in zip((pc, pv, ps, pr, pk), (outskirts.BUSHES, i % 4, 0.4 + i % 3 * 0.08, i * 2.4, i * 0.618 % 1)))
 stays = ~np.any([outskirts.inside(pc[:, :2], r) for r in outskirts.BARE], axis=0)          # after every random draw, so the others keep theirs
 stays |= ((pc[:, :2] >= outskirts.BOX[:2]) & (pc[:, :2] <= outskirts.BOX[2:])).all(1)       # the race area keeps every tree
 print(f'trees off piers and pitches: {(~stays).sum()}')
