@@ -60,13 +60,9 @@ def circle(x, y, r, n=16):
 HEAPS += [(7, circle(-95, 1500, 16)), (7, circle(-70, 1475, 14)), (6, circle(-150, 1530, 11)),
           (13, '268,-1915 288,-1918 293,-1935 280,-1950 262,-1945 264,-1928')]
 def square(x0, y0, x1, y1): return [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
-PAVED = [(640, 1760), (770, 1880), (830, 1870), (930, 1790), (945, 1660), (880, 1640), (700, 1740)]      # Navy Yard Pier 1
-# no trees on the pier, on courts, or on Moakley Park's track and diamonds (the map has no pitches)
-BARE = [PAVED, [(688, 1880), (768, 1950), (792, 1912), (740, 1870)], square(-1640, -1980, -1480, -1880), [(-1660, -1975), (-1585, -1910), (-1520, -1990), (-1590, -2045)],
-        [(1250 + 48 * math.cos(a), -3700 + 104 * math.sin(a)) for a in np.arange(24) * math.pi / 12],
-        square(1222, -3185, 1272, -3128), square(1342, -3482, 1377, -3428)]
-BARE += [square(x - r, y - r, x + r, y + r) for x, y, r in ((1130, -3210, 28), (1140, -3290, 28), (1135, -3385, 28), (1130, -3470, 28),
-                                                          (1265, -3555, 28), (1322, -3200, 38), (1255, -3115, 38))]
+def spots(): return json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'spots.json')))
+# outlines of piers, courts and pitches (the map has no pitches): no trees on them
+BARE = spots()['bare']
 FENWAY = [(-2654, -1101), (-2580, -1101), (-2510, -1119), (-2495, -1162), (-2495, -1222), (-2555, -1250), (-2645, -1279),
           (-2715, -1282), (-2748, -1205), (-2735, -1145), (-2677, -1130), (-2655, -1105)]
 MIT = ('1', '2', '3', '4', '5', '6', '6C', '7', '8', '9', '10', '11', '14', '18')
@@ -951,13 +947,13 @@ def frame(x, y, z, heading):
     return lambda a, side, h: (x + c * a + s * side, y + s * a - c * side, z + h)
 
 def vehicles(ground, tile_of, colour):
-    spots = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'spots.json')))
+    seen = spots()
     white, grey, red, purple, silver, freight, stack = (colour[n] for n in ('JetWhite', 'JetGrey', 'TailRed', 'TailPurple', 'RailSilver', 'Freight', 'StackGrey'))
     busses = colour['BusWhite']
     z_at = lambda x, y: ground.z(x, y, tile_of(x, y)) or 0.4
     out = {k: [] for k in ('trains', 'trailers', 'boats', 'jets')}
     def put(kind, shape, cls): out[kind].append(soup(*shape, cls))
-    for x0, y0, x1, y1, n in spots['trains']:
+    for x0, y0, x1, y1, n in seen['trains']:
         a, b = np.array([x0, y0]), np.array([x1, y1]); step = math.dist(a, b) / n
         if near_box(np.minimum(a, b), np.maximum(a, b)): continue
         heading = math.atan2(y1 - y0, x1 - x0)
@@ -973,7 +969,7 @@ def vehicles(ground, tile_of, colour):
                     q = [at(-L / 2, side, 1.4), at(L / 2, side, 1.4), at(L / 2, side, 2.3), at(-L / 2, side, 2.3)]
                     put('trains', (q, [(0, 1, 2), (0, 2, 3)] if side > 0 else [(0, 2, 1), (0, 3, 2)]), body)
     count = 0
-    for x0, y0, x1, y1, n, heading, *length in spots['trailers']:
+    for x0, y0, x1, y1, n, heading, *length in seen['trailers']:
         bus = (-30 < x0 < 170 and -1870 < y0 < -1690) or math.dist((x0, y0), (20, -2650)) < 80      # parked buses
         L = length[0] if length else 12 if bus else 13.6
         nose_to_tail = n > 1 and abs(math.cos(math.atan2(y1 - y0, x1 - x0) - math.radians(heading))) > 0.7
@@ -986,7 +982,7 @@ def vehicles(ground, tile_of, colour):
             floor, top = (0.4, 3.4) if bus else (1.1, 4)
             nose = [(h, 3.2), (h - 2, top)] if cab else [(h, top)]
             put('trailers', prism(at, [(-h, floor), (h, floor), *nose, (-h, top)], 2.6, skip=(0,)), busses if bus else white if count * 7 % 5 else stack)
-    for i, (x, y, heading, L) in enumerate(spots['boats']):
+    for i, (x, y, heading, L) in enumerate(seen['boats']):
         if near_box((x - L, y - L), (x + L, y + L)): continue
         dry = ground.z(x, y, tile_of(x, y)); at = frame(x, y, 0.3 if dry is None else dry + 0.8, math.radians(heading)); w = 0.3 * L
         hull = [(-0.5, -0.45), (0.15, -0.5), (0.5, 0), (0.15, 0.5), (-0.5, 0.45)]
@@ -998,7 +994,7 @@ def vehicles(ground, tile_of, colour):
             q = [at(0.05 * L, -0.12, 1.3), at(0.05 * L, 0.12, 1.3), at(0.05 * L, 0, 1.3 + 1.2 * L)]
             put('boats', (q, [(0, 1, 2), (0, 2, 1)]), grey)
     fins = {'blue': colour['TailBlue'], 'yellow': colour['TailYellow'], 'purple': purple, 'red': red, 'navy': colour['TailNavy']}
-    for nx, ny, tx, ty, name in spots['jets']:
+    for nx, ny, tx, ty, name in seen['jets']:
         x, y = (nx + tx) / 2, (ny + ty) / 2
         if near_box((min(nx, tx) - 30, min(ny, ty) - 30), (max(nx, tx) + 30, max(ny, ty) + 30)): continue
         fin = fins.get(name, colour['TailNavy'])

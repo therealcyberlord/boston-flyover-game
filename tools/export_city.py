@@ -266,9 +266,10 @@ def by_cell(c, v):
 order = by_cell(pc, pv)[0]; pc, pv, ps, pr = (a[order] for a in (pc, pv, ps, pr))
 rec = lambda c, s, r, k: np.column_stack([c, s, r, k]).astype(np.float32)
 pc, pv, ps, pr, pk = (np.concatenate(a) for a in zip((pc, pv, ps, pr, pk), new))
-off_pier = ~np.any([outskirts.inside(pc[:, :2], r) for r in outskirts.BARE], axis=0)          # after every random draw, so the others keep theirs
-print(f'trees off the paved pier: {(~off_pier).sum()}')
-pc, pv, ps, pr, pk = (a[off_pier] for a in (pc, pv, ps, pr, pk))
+stays = ~np.any([outskirts.inside(pc[:, :2], r) for r in outskirts.BARE], axis=0)          # after every random draw, so the others keep theirs
+stays |= ((pc[:, :2] >= outskirts.BOX[:2]) & (pc[:, :2] <= outskirts.BOX[2:])).all(1)       # the race area keeps every tree
+print(f'trees off piers and pitches: {(~stays).sum()}')
+pc, pv, ps, pr, pk = (a[stays] for a in (pc, pv, ps, pr, pk))
 order, cell = by_cell(pc, pv); pc, pv, ps, pr, pk, cell = (a[order] for a in (pc, pv, ps, pr, pk, cell))
 groups = []
 for c in np.unique(cell):                      # one record per map cell: start, count per variant, box centre
