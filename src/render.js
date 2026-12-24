@@ -383,7 +383,7 @@ export async function loadCity(canvas, onProgress, light) {
       M.solids.flatMap((s) => [s[2], s[3]]),
     );
   }
-  for (const p of [P.building, P.ground]) {
+  for (const p of [P.building, P.ground, P.farLand]) {
     gl.useProgram(p.p);
     gl.uniform1i(p.u.uPhoto, PHOTO);
     gl.uniform4fv(p.u.uWetBox, wetBox);
@@ -613,6 +613,7 @@ export async function loadCity(canvas, onProgress, light) {
     gl.drawArrays(gl.TRIANGLES, 0, 6);
     gl.bindVertexArray(flatVao);
     u = use(P.farLand);
+    photo(tiles.F_6, u);
     box(u, [0, 0, M.flat.zLand], one);
     gl.drawArrays(gl.TRIANGLES, ...M.flat.land.far);
     u = use(P.ground);

@@ -39,7 +39,7 @@ float shadow(vec3 p,vec3 n){
   vec3 q=(uShNearM*vec4(p+n*.5,1.)).xyz*.5+.5; float s;
   vec2 e=abs(q.xy-.5); float edge=smoothstep(.44,.49,max(e.x,e.y));
   s=edge<1.?shMap(uShNear,q,.00022):1.;
-  if(edge>0.){ vec3 f=(uShFarM*vec4(p+n*2.,1.)).xyz*.5+.5; s=mix(s,shMap(uShFar,f,.0002),edge); }
+  if(edge>0.){ vec3 f=(uShFarM*vec4(p+n*2.,1.)).xyz*.5+.5; e=abs(f.xy-.5); s=mix(s,max(e.x,e.y)>.5?1.:shMap(uShFar,f,.0002),edge); }   // no shadows beyond the city
   vec3 d=uPlane-p; float t=dot(d,uSun);                       // soft spot under your own plane
   if(t>0.) s*=1.-.6*exp(-max(length(d-uSun*t)-2.5,0.)*.5)*exp(-t/260.);
   return s;
@@ -173,10 +173,9 @@ export const farLand = {
     HEAD +
     COMMON +
     `
-in vec3 vP; in vec3 vN;
+in vec3 vP; in vec3 vN; uniform sampler2D uPhoto; uniform vec3 uBox;
 void main(){
-  float a=n2(vP.xy*.004)*.6+n2(vP.xy*.013)*.4, b=n2(vP.xy*.05)*.6+n2(vP.xy*.17)*.4;
-  vec3 c=mix(vec3(.153,.141,.119),vec3(.074,.102,.042),clamp(a*1.6-.3,0.,1.)); c=mix(c,vec3(.045,.043,.038),clamp(b*2.-.8,0.,1.));
+  vec2 q=(vP.xy-uBox.xy)*uBox.z; vec3 c=texture(uPhoto,abs(mod(q,2.)-1.)).rgb;   // one real neighbourhood, mirrored so its edges meet
   finish(light(vP,vec3(0,0,1),normalize(uCam-vP),c,.9,0.,.3,1.),vP);
 }`,
 };
@@ -248,6 +247,7 @@ export const sky = {
 in vec3 vD;
 void main(){
   vec3 d=normalize(vD); float s=max(dot(d,uSun),0.);
+  if(d.z*30000.<-uCam.z) discard;                            // the flat layers are there (they reach at least 34 km): they leave no depth, so the sky would cover them
   vec3 c=mix(hazeColor(d),skyAt(d,0.),smoothstep(-.005,.05,d.z)); c+=SUNC*(pow(s,9000.)*12.+pow(s,350.)*.35+pow(s,12.)*.05);
   c=film(c*1.4); o=vec4(c+(fract(sin(dot(gl_FragCoord.xy,vec2(12.99,78.23)))*43758.5)-.5)/255.,1.);
 }`,
