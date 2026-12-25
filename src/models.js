@@ -64,7 +64,7 @@ function cover(o, rings, look, smooth) {
   const quads = rings.slice(1).map((next, i) =>
     next.slice(1).map((_, k) => {
       const q = [rings[i][k], rings[i][k + 1], next[k + 1], next[k]],
-        [u, v] = [[2, 0], [3, 1]].map(([a, b]) => q[a].map((w, d) => w - q[b][d])); // prettier-ignore
+        [u, v] = [[2, 0], [3, 1]].map(([a, b]) => q[a].map((w, d) => w - q[b][d]));
       return { q, n: cross(u, v) };
     }),
   );
@@ -97,7 +97,7 @@ const CARS = [
   { body: [[2.8, 0.82, 0.78], [2.72, 0.92, 0.94], [2.35, 0.98, 1.08], [1.4, 0.99, 1.14], [-0.5, 0.99, 1.14], [-2.72, 0.98, 1.14], [-2.8, 0.94, 1.08]], cabin: [1.65, 0.95, -0.3, -0.5, 1.1, 1.85], axles: [1.8, -1.7], wheel: 0.41 },
   { body: [[2.55, 0.74, 0.7], [2.46, 0.88, 0.85], [2.2, 0.96, 1], [1.7, 0.99, 1.1], [-2.2, 0.99, 1.12], [-2.48, 0.96, 1.1], [-2.55, 0.9, 1.02]], cabin: [2.15, 1.25, -2.25, -2.5, 1.05, 1.95], axles: [1.6, -1.55], wheel: 0.36 },
   { body: [[3.6, 1.02, 0.95], [3.5, 1.1, 1.2], [3.2, 1.13, 1.32], [2.4, 1.13, 1.34], [1.4, 1.13, 1.34], [-3.4, 0.75, 0.8], [-3.5, 0.7, 0.75]], cabin: [3.42, 2.9, 1.5, 1.4, 1.28, 2.35], axles: [2.5, -2.2], wheel: 0.48 },
-]; // prettier-ignore
+];
 
 /** Detailed meshes of the types of cars. Each vertex is position, normal and what it is: 0 glass, 1 paint, 2 rubber or trim, 3 rim, 6 load box, 7 shadow. lamps: x and z of the front and rear lights, which the shader paints on. */
 export const carShapes = () =>
@@ -105,7 +105,7 @@ export const carShapes = () =>
     const o = [];
     const skin = (rings, what, smooth) => cover(o, rings, (i, k) => [what(i, k)], smooth),
       cap = (ring, x, what) => lid(o, ring, x, [what]);
-    const arch = (x, w, low, top) => [[-w * 0.94, low], [-w, low + (top - low) * 0.35], [-w, top - 0.16], [-w * 0.95, top - 0.04], [-w * 0.6, top + 0.015], [w * 0.6, top + 0.015], [w * 0.95, top - 0.04], [w, top - 0.16], [w, low + (top - low) * 0.35], [w * 0.94, low]].map(([y, z]) => [x, y, z]); // prettier-ignore
+    const arch = (x, w, low, top) => [[-w * 0.94, low], [-w, low + (top - low) * 0.35], [-w, top - 0.16], [-w * 0.95, top - 0.04], [-w * 0.6, top + 0.015], [w * 0.6, top + 0.015], [w * 0.95, top - 0.04], [w, top - 0.16], [w, low + (top - low) * 0.35], [w * 0.94, low]].map(([y, z]) => [x, y, z]);
     const hull = body.map(([x, w, top]) => arch(x, w, 0.27, top));
     skin(hull, (i, k) => (k === 0 || k === 8 ? 2 : 1), true);
     cap(hull[0], 1, 2);
@@ -114,23 +114,22 @@ export const carShapes = () =>
     const [x0, x1, x2, x3, foot, roof] = cabin,
       wide = Math.min(body[3][1], body[4][1]) * (type === 5 ? 1.45 : 1) * 0.95,
       up = roof - foot;
-    const slice = (x, f) => [[-wide * (1 - 0.17 * f), foot + up * f * 0.93], [-wide * (1 - 0.24 * f), foot + up * f], [wide * (1 - 0.24 * f), foot + up * f], [wide * (1 - 0.17 * f), foot + up * f * 0.93]].map(([y, z]) => [x, y, z]); // prettier-ignore
+    const slice = (x, f) => [[-wide * (1 - 0.17 * f), foot + up * f * 0.93], [-wide * (1 - 0.24 * f), foot + up * f], [wide * (1 - 0.24 * f), foot + up * f], [wide * (1 - 0.17 * f), foot + up * f * 0.93]].map(([y, z]) => [x, y, z]);
     const posts = [x0, x1, x1 - (x1 - x2) * 0.44, x1 - (x1 - x2) * 0.5, x2 + 0.07, x2, x3];
     const top = posts.map((x, i) => slice(x, i % 6 ? 1 : 0)).map((ring) => [[ring[0][0], -wide, foot], ...ring, [ring[0][0], wide, foot]]);
-    // the row at the foot of the sides is glass between posts; the strips above it and the roof are paint
-    skin(top, (i, k) => (i === 0 || i === 5 ? (k === 2 ? 0 : k === 0 || k === 4 ? 0 : 1) : k > 0 && k < 4 ? 1 : i === 2 || i === 4 ? 2 : 0), false);
-
-    const plate = (what, ...corners) => {
-      const [a, b, c] = corners,
-        [u, v] = [b, c].map((p) => p.map((w, d) => w - a[d])),
-        n = norm([u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]);
-      for (const p of [a, b, c, a, c, corners[3]]) o.push(...p, ...n, what);
+    // strips 0 and 4 are the sides, 2 is the roof and the slanted windows, 1 and 3 are the edges between them
+    const look = (i, k) => {
+      if (i === 0 || i === 5) return k % 2; // the windscreen and the rear window
+      if (k > 0 && k < 4) return 1;
+      return i === 2 || i === 4 ? 2 : 0; // posts between the side windows
     };
+    skin(top, look, false);
+
     const front = body[0],
       rear = body.at(-1);
-    for (const s of [-1, 1]) {
+    for (const s of [-1, 1])
       for (const x of axles) {
-        const y = s * (type === 5 && x < 0 ? 1.12 : Math.max(body[3][1], 0.5) + 0.012);
+        const y = s * (type === 5 && x < 0 ? 1.12 : body[3][1] + 0.012);
         const disc = (r0, r1, what, out) => {
           for (let k = 0; k < 12; k++) {
             const at = (r, j) => [x + r * Math.cos((j * Math.PI) / 6), y + s * out, wheel + r * Math.sin((j * Math.PI) / 6)],
@@ -141,16 +140,15 @@ export const carShapes = () =>
         disc(wheel * 0.62, wheel + 0.05, 2, 0);
         disc(0, wheel * 0.62, 3, 0.004);
       }
-    }
-    if (type === 3) plate(2, [-0.62, -0.8, 1.165], [-0.62, 0.8, 1.165], [-2.66, 0.8, 1.165], [-2.66, -0.8, 1.165]); // the bed
+    if (type === 3) flat(o, [2], [-0.62, -0.8, 1.165], [-0.62, 0.8, 1.165], [-2.66, 0.8, 1.165], [-2.66, -0.8, 1.165]); // the bed
     if (type === 5) {
-      const load = [[1.25, 1.12], [1.2, 1.15], [-3.55, 1.15], [-3.6, 1.12]].map(([x, w]) => [[-w, 0.8], [-w, 3.12], [-w + 0.06, 3.2], [w - 0.06, 3.2], [w, 3.12], [w, 0.8]].map(([y, z]) => [x, y, z])); // prettier-ignore
+      const load = [[1.25, 1.12], [1.2, 1.15], [-3.55, 1.15], [-3.6, 1.12]].map(([x, w]) => [[-w, 0.8], [-w, 3.12], [-w + 0.06, 3.2], [w - 0.06, 3.2], [w, 3.12], [w, 0.8]].map(([y, z]) => [x, y, z]));
       skin(load, () => 6, false);
       cap(load[0], 1, 6);
       cap(load[3], -1, 6);
     }
     const [l, w, h] = [front[0], body[3][1], type === 5 ? 2.6 : roof]; // the shadow: normal holds half length, half width and height
-    for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]]) o.push(x, y, 0, l, w, h, 7); // prettier-ignore
+    for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]]) o.push(x, y, 0, l, w, h, 7);
     return { mesh: new Float32Array(o), lamps: [front[0], front[2] - 0.02, rear[0], rear[2] - 0.13] };
   });
 
@@ -173,11 +171,11 @@ export function person() {
       }
   };
   for (const side of [-1, 1]) {
-    tube(side * 0.09, 2, side, [[0, 0.09, 0.05, 0.03], [0.1, 0.055, 0.05], [0.88, 0.09, 0.085]]); // prettier-ignore
-    tube(side * 0.21, 1, -side * 0.8, [[0.82, 0.04, 0.035], [1.36, 0.06, 0.055], [1.45, 0.04, 0.02]]); // prettier-ignore
+    tube(side * 0.09, 2, side, [[0, 0.09, 0.05, 0.03], [0.1, 0.055, 0.05], [0.88, 0.09, 0.085]]);
+    tube(side * 0.21, 1, -side * 0.8, [[0.82, 0.04, 0.035], [1.36, 0.06, 0.055], [1.45, 0.04, 0.02]]);
     tube(side * 0.21, 0, -side * 0.8, [[0.72, 0.03, 0.02], [0.82, 0.035, 0.03]]);
   }
-  tube(0, 1, 0, [[0.82, 0.115, 0.165], [1.15, 0.105, 0.15], [1.38, 0.12, 0.21], [1.46, 0.09, 0.17], [1.5, 0.05, 0.06]]); // prettier-ignore
+  tube(0, 1, 0, [[0.82, 0.115, 0.165], [1.15, 0.105, 0.15], [1.38, 0.12, 0.21], [1.46, 0.09, 0.17], [1.5, 0.05, 0.06]]);
   tube(0, 0, 0, [[1.48, 0.05, 0.05], [1.56, 0.085, 0.065, 0.01], [1.64, 0.1, 0.078, 0.01]]);
   tube(0, 3, 0, [[1.6, 0.095, 0.085, -0.01], [1.7, 0.095, 0.08, -0.005], [1.76, 0.01, 0.01]]);
   return new Float32Array(o);
@@ -306,24 +304,24 @@ const WHITE = lin('#eeece6'),
 const flat = (out, color, ...corners) => {
   const [a, b, c] = corners,
     [u, v] = [b, c].map((p) => p.map((w, k) => w - a[k])),
-    n = norm([u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]);
+    n = norm(cross(u, v));
   for (let i = 1; i + 1 < corners.length; i++) for (const p of [a, corners[i], corners[i + 1]]) out.push(...p, ...n, ...color);
 };
 
 // rings of a hull: [x, half width, height of the edge] from bow to stern; the fourth strip is the deck
 const hull = (stations, keel) =>
-  stations.map(([x, w, top]) => [[-w * 0.7, keel], [-w * 0.97, keel + (top - keel) * 0.55], [-w, top], [-w * 0.92, top + 0.03], [w * 0.92, top + 0.03], [w, top], [w * 0.97, keel + (top - keel) * 0.55], [w * 0.7, keel]].map(([y, z]) => [x, y, z])); // prettier-ignore
+  stations.map(([x, w, top]) => [[-w * 0.7, keel], [-w * 0.97, keel + (top - keel) * 0.55], [-w, top], [-w * 0.92, top + 0.03], [w * 0.92, top + 0.03], [w, top], [w * 0.97, keel + (top - keel) * 0.55], [w * 0.7, keel]].map(([y, z]) => [x, y, z]));
 
 // someone sitting there
 const sitter = (o, x, y, z, color) => {
   loft(o, 2, [[z, x, y, 0.2, 0.2], [z + 0.3, x, y, 0.15, 0.19], [z + 0.52, x, y, 0.14, 0.22], [z + 0.62, x, y, 0.06, 0.07]], color, 8);
   loft(o, 2, [[z + 0.6, x, y, 0.05, 0.05], [z + 0.7, x, y, 0.1, 0.09], [z + 0.8, x, y, 0.1, 0.09], [z + 0.88, x, y, 0.02, 0.02]], lin('#8a6248'), 8);
-}; // prettier-ignore
+};
 
 /** A small sailing boat, 6 m long, like those of the boat club on the Esplanade. */
 export function sailboat() {
   const o = [],
-    rings = hull([[3.1, 0.03, 0.78], [2.6, 0.38, 0.72], [1.8, 0.72, 0.66], [0.6, 0.95, 0.61], [-1, 0.98, 0.58], [-2.75, 0.76, 0.6]], -0.15); // prettier-ignore
+    rings = hull([[3.1, 0.03, 0.78], [2.6, 0.38, 0.72], [1.8, 0.72, 0.66], [0.6, 0.95, 0.61], [-1, 0.98, 0.58], [-2.75, 0.76, 0.6]], -0.15);
   cover(o, rings, (i, k) => (k === 3 ? (i < 2 ? CREAM : WOOD) : k === 2 || k === 4 ? NAVY : WHITE), true);
   lid(o, rings.at(-1), -1, WHITE);
   loft(o, 2, [[0.4, 0.9, 0, 0.05, 0.05], [8, 0.9, 0, 0.03, 0.03]], STEEL, 6);
@@ -337,10 +335,10 @@ export function sailboat() {
           const c = (k / N) * (1 - f) ** 0.8;
           return [x0 + (x1 - x0) * f + (foot[0] - x0) * c, foot[1] * c + deep * Math.sin(Math.PI * (k / N)) * (1 - f), z0 + (z1 - z0) * f + (foot[2] - z0) * c * (1 - f)];
         });
-      }); // prettier-ignore
+      });
     const panel = (i) => (i % 2 ? WHITE : lin('#dcdad2'));
     cover(o, rows, panel, true);
-    cover(o, rows.map((r) => r.toReversed()), panel, true); // prettier-ignore
+    cover(o, rows.map((r) => r.toReversed()), panel, true);
   };
   sail(0.84, 1.35, 0.88, 7.8, [-2.4, 0.58, 1.35], 0.38);
   sail(2.95, 0.85, 1, 6.3, [0.7, 0.55, 1.05], 0.25);
@@ -352,7 +350,7 @@ export function sailboat() {
 /** A rowing eight, 17 m long. */
 export function shell() {
   const o = [],
-    rings = hull([[8.6, 0.02, 0.26], [6.5, 0.17, 0.25], [4.5, 0.27, 0.25], [-4.5, 0.28, 0.25], [-6.5, 0.18, 0.25], [-8.4, 0.02, 0.26]], -0.05); // prettier-ignore
+    rings = hull([[8.6, 0.02, 0.26], [6.5, 0.17, 0.25], [4.5, 0.27, 0.25], [-4.5, 0.28, 0.25], [-6.5, 0.18, 0.25], [-8.4, 0.02, 0.26]], -0.05);
   cover(o, rings, (i, k) => (k === 3 && i === 2 ? WOOD : CREAM), true);
   for (let i = 0; i < 9; i++) {
     const x = 4.6 - i * 1.25,
@@ -360,7 +358,9 @@ export function shell() {
     sitter(o, x, 0, 0.22, i ? RED : NAVY);
     if (i === 8) continue;
     loft(o, 1, [[side * 0.1, 0.5, x - 0.25, 0.03, 0.03], [side * 3, 0.16, x + 0.33, 0.025, 0.025]], STEEL, 5);
-    for (const up of [1, -1]) flat(o, RED, ...[[x + 0.25, side * 2.95, 0.17], [x + 0.45, side * 2.95, 0.17], [x + 0.55, side * 3.55, 0.12], [x + 0.32, side * 3.55, 0.12]][side * up > 0 ? 'slice' : 'toReversed']()); // prettier-ignore
+    const blade = [[x + 0.25, side * 2.95, 0.17], [x + 0.45, side * 2.95, 0.17], [x + 0.55, side * 3.55, 0.12], [x + 0.32, side * 3.55, 0.12]];
+    flat(o, RED, ...blade);
+    flat(o, RED, ...blade.reverse()); // its other face
   }
   return new Float32Array(o);
 }
@@ -372,12 +372,12 @@ export function shell() {
 export const harborBoats = () =>
   ['motor', 'yacht', 'sail'].map((kind) => {
     const o = [];
-    const rings = hull([[0.54, 0.006, 1.75], [0.5, 0.045, 1.7], [0.4, 0.093, 1.6], [0.28, 0.13, 1.5], [0.12, 0.158, 1.42], [-0.2, 0.166, 1.36], [-0.52, 0.152, 1.36]], -0.4); // prettier-ignore
+    const rings = hull([[0.54, 0.006, 1.75], [0.5, 0.045, 1.7], [0.4, 0.093, 1.6], [0.28, 0.13, 1.5], [0.12, 0.158, 1.42], [-0.2, 0.166, 1.36], [-0.52, 0.152, 1.36]], -0.4);
     cover(o, rings, (i, k) => [k === 3 ? (i > 4 ? 3 : 2) : k === 2 || k === 4 ? 2 : 1], true);
     lid(o, rings.at(-1), -1, [1]);
     const cabin = (x0, x1, x2, x3, foot, roof, w) => {
       const sill = foot + (roof - foot) * 0.35;
-      const ring = (x, up) => [[-w, foot], [-w * 0.99, up ? sill : foot], [-w * 0.9, up ? roof - 0.16 : foot], [-w * 0.84, up ? roof : foot], [w * 0.84, up ? roof : foot], [w * 0.9, up ? roof - 0.16 : foot], [w * 0.99, up ? sill : foot], [w, foot]].map(([y, z]) => [x, y, z]); // prettier-ignore
+      const ring = (x, up) => [[-w, foot], [-w * 0.99, up ? sill : foot], [-w * 0.9, up ? roof - 0.16 : foot], [-w * 0.84, up ? roof : foot], [w * 0.84, up ? roof : foot], [w * 0.9, up ? roof - 0.16 : foot], [w * 0.99, up ? sill : foot], [w, foot]].map(([y, z]) => [x, y, z]);
       const mid = (x1 + x2) / 2;
       const posts = [ring(x0, 0), ring(x1, 1), ring(mid + 0.008, 1), ring(mid - 0.008, 1), ring(x2 + 0.015, 1), ring(x2, 1), ring(x3, 0)];
       cover(o, posts, (i, k) => [i === 0 ? (k > 0 && k < 6 ? 0 : 2) : (k === 1 || k === 5) && (i === 1 || i === 3) ? 0 : 2], false);
@@ -393,12 +393,13 @@ export const harborBoats = () =>
       loft(o, 0, [[0.04, 0, 3.1, 0.004, 0.05], [0.02, 0, 3.12, 0.018, 0.2], [-0.36, 0, 3.05, 0.012, 0.14], [-0.4, 0, 3.02, 0.002, 0.02]], [4], 8);
     }
     return new Float32Array(o);
-  }); // prettier-ignore
+  });
 
 /** The two arms of a wake, 1 m long and across: made as long as the boat is fast. */
 export function wake() {
   const o = [];
-  for (const s of [-1, 1]) flat(o, WHITE, ...[[0, 0, 0], [-0.5, s * 0.55, 0], [-1, s, 0], [-0.55, s * 0.38, 0]][s > 0 ? 'toReversed' : 'slice']()); // prettier-ignore
+  flat(o, WHITE, [0, 0, 0], [-0.5, -0.55, 0], [-1, -1, 0], [-0.55, -0.38, 0]);
+  flat(o, WHITE, [-0.55, 0.38, 0], [-1, 1, 0], [-0.5, 0.55, 0], [0, 0, 0]);
   return new Float32Array(o);
 }
 
@@ -407,7 +408,7 @@ export function railcar(color) {
   const o = [],
     BAND = lin(color);
   const box = (x0, x1, y, z0, z1, c) => {
-    for (const s of [-1, 1]) flat(o, c, ...[[-s, z0], [s, z0], [s, z1], [-s, z1]].map(([e, z]) => [e < 0 ? x0 : x1, -s * y, z])); // prettier-ignore
+    for (const s of [-1, 1]) flat(o, c, ...[[-s, z0], [s, z0], [s, z1], [-s, z1]].map(([e, z]) => [e < 0 ? x0 : x1, -s * y, z]));
     flat(o, c, [x1, -y, z0], [x1, y, z0], [x1, y, z1], [x1, -y, z1]);
     flat(o, c, [x0, y, z0], [x0, -y, z0], [x0, -y, z1], [x0, y, z1]);
     flat(o, c, [x0, -y, z1], [x1, -y, z1], [x1, y, z1], [x0, y, z1]);

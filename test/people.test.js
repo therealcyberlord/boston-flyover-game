@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { newPeople, routes } from '../src/people.js';
 
 // a street of 200 m in two pieces, 8 m wide, with sidewalks; a parkway; a wall north of the street from x = 100 to 130
-const street = (x0, x1, y, strip) => [[x0, y, x1, y, 4, 0], [x0, y, x1, y, 4 + strip, 1]].flat(); // prettier-ignore
+const street = (x0, x1, y, strip) => [[x0, y, x1, y, 4, 0], [x0, y, x1, y, 4 + strip, 1]].flat();
 const streets = new Float32Array([...street(0, 100, 0, 3.2), ...street(100, 200, 0, 3.2), ...street(0, 200, 500, 2.5)]);
 const height = (x, y) => (y > 5 && y < 9 && x > 100 && x < 130 ? 12 : 1);
 
@@ -28,7 +28,7 @@ test('people keep to the sidewalk and move at walking speed', () => {
 });
 
 test('people in the park walk or stand near its path', () => {
-  const near = newPeople(streets, height, () => false, 6, [[[0, 1000], [150, 1000]]]); // prettier-ignore
+  const near = newPeople(streets, height, () => false, 6, [[[0, 1000], [150, 1000]]]);
   const [a, b] = [100, 100.1].map((t) => Array.from(near(() => true, t)));
   let [here, still] = [0, 0];
   for (let i = 0; i < a.length; i += 7) {

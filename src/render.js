@@ -794,7 +794,7 @@ export async function loadCity(canvas, onProgress, light) {
   const NEAR_CAR = CAR_NEAR[light ? 1 : 0],
     nearCars = carShapes().map(({ mesh, lamps }) => {
       const [shape, list] = [buffer(mesh), gl.createBuffer()];
-      const attrs = [[0, 3, F32, false, 28, 0, shape], [1, 3, F32, false, 28, 12, shape], [2, 1, F32, false, 28, 24, shape], [3, 3, F32, false, 28, 0, list, 1], [4, 4, F32, false, 28, 12, list, 1]]; // prettier-ignore
+      const attrs = [[0, 3, F32, false, 28, 0, shape], [1, 3, F32, false, 28, 12, shape], [2, 1, F32, false, 28, 24, shape], [3, 3, F32, false, 28, 0, list, 1], [4, 4, F32, false, 28, 12, list, 1]];
       return { lamps, verts: mesh.length / 7, list, vao: vao(attrs), all: [] };
     }),
     carPlaces = new Uint16Array(carData),
@@ -806,7 +806,7 @@ export async function loadCity(canvas, onProgress, light) {
       .filter(({ at: [x, y] }) => (isWater(x, y) ? heightAt(x, y) > 1.2 : Math.abs(heightAt(x, y) - 2.06) < 0.6)), // the plain one is there, and afloat
     boatModels = harborBoats().map((mesh) => {
       const [shape, list] = [buffer(mesh), gl.createBuffer()];
-      const attrs = [[0, 3, F32, false, 28, 0, shape], [1, 3, F32, false, 28, 12, shape], [2, 1, F32, false, 28, 24, shape], [3, 4, F32, false, 20, 0, list, 1], [4, 1, F32, false, 20, 16, list, 1]]; // prettier-ignore
+      const attrs = [[0, 3, F32, false, 28, 0, shape], [1, 3, F32, false, 28, 12, shape], [2, 1, F32, false, 28, 24, shape], [3, 4, F32, false, 20, 0, list, 1], [4, 1, F32, false, 20, 16, list, 1]];
       return { verts: mesh.length / 7, list, vao: vao(attrs) };
     });
 
@@ -924,14 +924,16 @@ export async function loadCity(canvas, onProgress, light) {
       gl.drawArraysInstanced(gl.TRIANGLES, 0, 60, c.n);
     }
 
+    /** Draws a mesh once for every `size` numbers of data. */
+    const swarm = (vertexArray, verts, list, data, size) => {
+      gl.bindVertexArray(vertexArray);
+      gl.bindBuffer(gl.ARRAY_BUFFER, list);
+      gl.bufferData(gl.ARRAY_BUFFER, data, gl.STREAM_DRAW);
+      gl.drawArraysInstanced(gl.TRIANGLES, 0, verts, data.length / size);
+    };
     const within = (far) => (mid, r) => Math.hypot(mid[0] - eye[0], mid[1] - eye[1], mid[2] - eye[2]) - r < far && sees(planes, mid, r),
       driving = traffic(within(CAR_FAR), view.time);
-    if (driving.length) {
-      gl.bindVertexArray(trafficVao);
-      gl.bindBuffer(gl.ARRAY_BUFFER, trafficB);
-      gl.bufferData(gl.ARRAY_BUFFER, driving, gl.STREAM_DRAW);
-      gl.drawArraysInstanced(gl.TRIANGLES, 0, 60, driving.length / 8);
-    }
+    if (driving.length) swarm(trafficVao, 60, trafficB, driving, 8);
 
     for (const c of nearCars) c.all.length = 0;
     const [ex, ey, ez] = [(eye[0] + 3810) / 0.15, (eye[1] + 3810) / 0.15, (eye[2] + 10) / 0.01], // the eye in the steps of cars.bin
@@ -952,22 +954,16 @@ export async function loadCity(canvas, onProgress, light) {
     for (const c of nearCars) {
       if (!c.all.length) continue;
       gl.uniform4fv(uLamps, c.lamps);
-      gl.bindVertexArray(c.vao);
-      gl.bindBuffer(gl.ARRAY_BUFFER, c.list);
-      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(c.all), gl.STREAM_DRAW);
-      gl.drawArraysInstanced(gl.TRIANGLES, 0, c.verts, c.all.length / 7);
+      swarm(c.vao, c.verts, c.list, new Float32Array(c.all), 7);
     }
     gl.disable(gl.BLEND);
 
     const crowd = people(within(PEOPLE_FAR), view.time);
     if (crowd.length) {
       use(P.person);
-      gl.bindVertexArray(peopleVao);
-      gl.bindBuffer(gl.ARRAY_BUFFER, peopleB);
-      gl.bufferData(gl.ARRAY_BUFFER, crowd, gl.STREAM_DRAW);
       gl.enable(gl.BLEND); // for their shadows
       gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-      gl.drawArraysInstanced(gl.TRIANGLES, 0, personMesh.length / 8, crowd.length / 7);
+      swarm(peopleVao, personMesh.length / 8, peopleB, crowd, 7);
       gl.disable(gl.BLEND);
     }
 
@@ -979,11 +975,7 @@ export async function loadCity(canvas, onProgress, light) {
     if (boatsSeen.length) use(P.boat);
     boatModels.forEach((m, kind) => {
       const list = boatsSeen.filter((b) => b.kind === kind).flatMap((b) => b.at);
-      if (!list.length) return;
-      gl.bindVertexArray(m.vao);
-      gl.bindBuffer(gl.ARRAY_BUFFER, m.list);
-      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(list), gl.STREAM_DRAW);
-      gl.drawArraysInstanced(gl.TRIANGLES, 0, m.verts, list.length / 5);
+      if (list.length) swarm(m.vao, m.verts, m.list, new Float32Array(list), 5);
     });
 
     const moving = [...nearTrees, ...midTrees, farTrees];

@@ -84,3 +84,9 @@ export function frustum(m) {
   return out;
 }
 export const sees = (planes, c, r) => planes.every((p) => p[0] * c[0] + p[1] * c[1] + p[2] * c[2] + p[3] >= -r);
+
+/** A number from 0 to 1 that looks random, the same for the same n. */
+export const random = (n) => {
+  const s = Math.sin(n * 12.9898) * 43758.5453;
+  return s - Math.floor(s);
+};

@@ -1,4 +1,6 @@
 // People on the sidewalks. Nobody is stored or simulated: where someone is follows from the clock, so only those near the plane cost anything.
+import { random } from './math.js';
+
 const STEP = 5, // metres between the points of a route
   LONGEST = 80, // points in a route
   KERB = 1.6, // from the edge of the road to the middle of the sidewalk
@@ -27,12 +29,7 @@ const PARK = [
   [[36, 22], [49, -10], [52, -61]],
   [[39, -61], [120, -30], [199, 15]],
   [[-33, -275], [-19, -254], [2, -251], [24, -262], [38, -290], [32, -314], [14, -327], [-9, -325], [-28, -308], [-33, -275]],
-]; // prettier-ignore
-
-const random = (n) => {
-  const s = Math.sin(n * 12.9898) * 43758.5453;
-  return s - Math.floor(s);
-};
+];
 
 /** Lines up pieces [x0, y0, x1, y1, offset] that touch end to end, so that people walk past the joints. */
 function join(pieces) {
@@ -110,7 +107,7 @@ function newRoute(row, plaza, park) {
     mid = lo.map((v, k) => (v + hi[k]) / 2),
     crowd = Math.max(...BUSY.map(([x, y, r]) => Math.exp(-(((mid[0] - x) ** 2 + (mid[1] - y) ** 2) / r ** 2)))),
     length = (row.length - 1) * STEP;
-  return { at: new Float32Array(row.flat()), length, plaza, park, mid, radius: Math.hypot(...lo.map((v, k) => hi[k] - v)) / 2 + 4, crowd: length * (0.014 + 0.075 * crowd) * (plaza ? 2 : 1) }; // prettier-ignore
+  return { at: new Float32Array(row.flat()), length, plaza, park, mid, radius: Math.hypot(...lo.map((v, k) => hi[k] - v)) / 2 + 4, crowd: length * (0.014 + 0.075 * crowd) * (plaza ? 2 : 1) };
 }
 
 /** Puts person n of a route into out at o: x, y, z, heading, step (radians), 1 if walking, look (0..1). */

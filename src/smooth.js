@@ -15,7 +15,7 @@ export function newSmooth() {
   return (ms) => {
     recent.push(ms);
     if (recent.length < WINDOW) return scale;
-    const mean = recent.sort((a, b) => a - b).slice(0, -HICCUPS).reduce((sum, v) => sum + v) / (WINDOW - HICCUPS); // prettier-ignore
+    const mean = recent.sort((a, b) => a - b).slice(0, -HICCUPS).reduce((sum, v) => sum + v) / (WINDOW - HICCUPS);
     recent = [];
     if (rest-- > 0) return scale;
     if (mean <= 18.5) {

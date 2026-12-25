@@ -1,5 +1,7 @@
 // Moving cars. As with the people, where a car is follows from the clock: all lights share one cycle, and in every cycle the same few cars set off
 // along each route. When each of them passes each point, queues included, is worked out once.
+import { random } from './math.js';
+
 const CYCLE = 48, // seconds, as in tools/export_traffic.py
   ROOM = 7.5, // metres from car to car in a queue
   REACT = 0.9, // seconds
@@ -19,11 +21,6 @@ const PAINT = [
   [1.4, [168, 150, 122], [92, 64, 46]], // tan and brown
   [0.8, [176, 80, 26], [200, 156, 40]], // orange and yellow
 ];
-
-const random = (n) => {
-  const s = Math.sin(n * 12.9898) * 43758.5453;
-  return s - Math.floor(s);
-};
 
 /** Paint for a car, the same for the same number. */
 export function paint(id) {
@@ -170,8 +167,8 @@ export function drive({ xyz, lanes, n, time }, t, id, out, o) {
     row = (k) => Math.min(Math.max(k, 0), n - 1),
     [a, b, c, d] = [row(i - 1), row(i), row(i + 1), row(i + 2)],
     // a smooth curve through the points, and its direction
-    at = (k) => xyz[b * 3 + k] + 0.5 * f * (xyz[c * 3 + k] - xyz[a * 3 + k] + f * (2 * xyz[a * 3 + k] - 5 * xyz[b * 3 + k] + 4 * xyz[c * 3 + k] - xyz[d * 3 + k] + f * (3 * (xyz[b * 3 + k] - xyz[c * 3 + k]) + xyz[d * 3 + k] - xyz[a * 3 + k]))), // prettier-ignore
-    way = (k) => xyz[c * 3 + k] - xyz[a * 3 + k] + 2 * f * (2 * xyz[a * 3 + k] - 5 * xyz[b * 3 + k] + 4 * xyz[c * 3 + k] - xyz[d * 3 + k]) + 3 * f * f * (3 * (xyz[b * 3 + k] - xyz[c * 3 + k]) + xyz[d * 3 + k] - xyz[a * 3 + k]), // prettier-ignore
+    at = (k) => xyz[b * 3 + k] + 0.5 * f * (xyz[c * 3 + k] - xyz[a * 3 + k] + f * (2 * xyz[a * 3 + k] - 5 * xyz[b * 3 + k] + 4 * xyz[c * 3 + k] - xyz[d * 3 + k] + f * (3 * (xyz[b * 3 + k] - xyz[c * 3 + k]) + xyz[d * 3 + k] - xyz[a * 3 + k]))),
+    way = (k) => xyz[c * 3 + k] - xyz[a * 3 + k] + 2 * f * (2 * xyz[a * 3 + k] - 5 * xyz[b * 3 + k] + 4 * xyz[c * 3 + k] - xyz[d * 3 + k]) + 3 * f * f * (3 * (xyz[b * 3 + k] - xyz[c * 3 + k]) + xyz[d * 3 + k] - xyz[a * 3 + k]),
     pick = random(id + 0.5),
     beside = (k) => (Math.floor(pick * lanes[row(k)]) - (lanes[row(k)] - 1) / 2) * LANE;
   let aside = 0; // changes lanes over four seconds
