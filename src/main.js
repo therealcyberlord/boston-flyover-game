@@ -2,6 +2,7 @@
 import { loadCity } from './render.js';
 import { fly, newPlane, turnTo, CLEARANCE, SPEED } from './flight.js';
 import { newWake, moveWake } from './wake.js';
+import { newSmooth } from './smooth.js';
 import { newSound } from './sound.js';
 import { LANDMARKS } from './landmarks.js';
 
@@ -372,36 +373,11 @@ function hud(VP, target) {
 
 // ---------- loop ----------
 const distance = (r) => Math.hypot(r.x - plane.x, r.y - plane.y, r.z - plane.z);
-let recent = [],
-  before = null, // the last step down: { mean, scale } as they were
-  stopped = false,
+let smooth = newSmooth(),
   last = performance.now();
-/** If frames are being missed, draw fewer pixels. If a step does not help (some browsers cap at 30 a second), undo it and stop. */
-function keepSmooth(ms) {
-  recent.push(ms);
-  if (recent.length < 75) return;
-  const mean = // without the 5 slowest, so single hiccups do not count
-    recent
-      .sort((a, b) => a - b)
-      .slice(0, 70)
-      .reduce((sum, v) => sum + v) / 70;
-  recent = [];
-  if (stopped) return;
-  if (mean <= 18.5) before = null;
-  else if (before && mean > before.mean * 0.9) {
-    scale = before.scale;
-    stopped = true;
-  } else {
-    before = scale > 0.5 ? { mean, scale } : null;
-    scale = Math.max(0.5, scale * Math.max(0.7, Math.sqrt(15 / mean)));
-  }
-}
 $('sound').addEventListener('change', playSound);
 const uncapped = $('uncapped');
-uncapped.addEventListener('change', () => {
-  recent = []; // gaps and the last step from the other setting do not compare
-  before = null;
-});
+uncapped.addEventListener('change', () => (smooth = newSmooth())); // frames from the other setting do not compare
 let drawn = 0,
   since = last;
 function frame(now) {
@@ -417,7 +393,7 @@ function frame(now) {
     since = now;
   }
   time += dt;
-  keepSmooth(ms);
+  scale = smooth(ms);
   if (!started) {
     menu = stillMenu ? menuPose(0) : menuPose(time, time / 2.6);
     plane = menu.plane;
