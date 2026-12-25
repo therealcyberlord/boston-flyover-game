@@ -31,14 +31,26 @@ vec3 hazeColor(vec3 d){
 vec3 env(vec3 r,float rough){                                // what a shiny surface sees: sky above, blurred city below
   return mix(hazeColor(r)*.42, skyAt(r,rough*7.), smoothstep(-.06,.10,r.z));
 }
+vec3 calm(vec3 c){                                           // the photo's own shadows are crushed to black and teal, its sunny paving to white: pull both to plain paving
+  float shade=(1.-smoothstep(.03,.15,c.r))*smoothstep(-.012,.004,c.b-c.g*.8), l=dot(c,vec3(.2,.5,.3));
+  c=mix(c,vec3(.165,.158,.147)+l*.9,shade);
+  float hi=max(c.r,max(c.g,c.b)), teal=smoothstep(.12,.45,(min(c.g,c.b*1.05)-c.r)/max(hi,.01))*smoothstep(.75,.9,c.b/max(c.g,.01));
+  c=mix(c,vec3(1.04,1.,.95)*l,teal*.85); hi=max(c.r,max(c.g,c.b)); float grey=1.-smoothstep(.12,.35,(hi-min(c.r,min(c.g,c.b)))/max(hi,.01));
+  return c/(1.+grey*hi*.9);
+}
+vec3 lawn(vec3 c){                                           // the photo was taken before spring and is too bright: real grass green, keeping its light and dark spots
+  float turf=smoothstep(.02,.10,(c.g-max(c.r*.985,c.b))/max(c.g,.02));
+  return mix(c,vec3(.082,.128,.034)*(.55+1.1*min(dot(c,vec3(.2,.5,.3)),.75))+vec3(.030,.012,.0)*smoothstep(.95,1.02,c.r/max(c.g,.01)),turf*.88);
+}
 vec3 grain(sampler2D photo,vec2 q,float m,vec3 p){         // the photo (at q, m per metre) up close: ragged edges, then specks and cracks, or tufts where it is green
   float d=length(uCam-p), near=1.-smoothstep(60.,420.,d), close=1.-smoothstep(30.,170.,d);
   vec3 c=texture(photo,q+close*m*.4*(texture(uNoise,p.xy*.0085).rg+texture(uNoise,p.xy*.031).gb-1.)).rgb;
+  float green=smoothstep(.0,.03,c.g-max(c.r,c.b)); c=calm(c);
   if(near<=0.) return c;
-  float mid=n2(p.xy*1.7)-.5, fine=n2(p.xy*7.)-.5, tiny=n2(p.xy*23.)-.5, green=smoothstep(.0,.03,c.g-max(c.r,c.b));
+  float mid=n2(p.xy*1.7)-.5, fine=n2(p.xy*7.)-.5, tiny=n2(p.xy*23.)-.5;
   float crack=(1.-smoothstep(.0,.02,abs(n2(p.xy*.23)-.5)))*smoothstep(.45,.6,n2(p.xy*.09));
   float hard=mid*.3+fine*.45+close*(tiny*.9-crack*.3), soft=mid*.5+(n2(vec2(p.x*9.,p.y*3.5))-.5)*.9+close*tiny*.7;
-  return c*(1.+near*mix(hard,soft,green));
+  return c*(1.+near*mix(hard*.5,soft,green));
 }
 float shMap(sampler2DShadow s,vec3 p,float px){
   return .25*(texture(s,p+vec3(px,px*.4,0))+texture(s,p+vec3(-px,-px*.4,0))+texture(s,p+vec3(px*.4,-px,0))+texture(s,p+vec3(-px*.4,px,0)));
@@ -204,7 +216,19 @@ void main(){
   if(far>0.) edge=mix(edge,(texture(uStreetsFar,wq).rg*2.-1.)*${STREET_RAMP.far.toFixed(1)},far);
   vec2 in2=smoothstep(-px,px,edge); float road=in2.x, walk=in2.y*(1.-road);
   if(wet>=1.){ finish(water(vP,v,wq),vP); return; }           // open water hides the land under it
-  if(road+walk*.9<.99) c=grain(uPhoto,(vP.xy-uBox.xy)*uBox.z,uBox.z,vP);
+  if(road+walk*.9<.99){
+    vec2 pq=(vP.xy-uBox.xy)*uBox.z; vec3 round=textureLod(uPhoto,pq,log2(14.*uBox.z*float(textureSize(uPhoto,0).x))).rgb;   // the 14 m around: a park is green all over, a lot only in smudges
+    float park=smoothstep(.03,.08,(round.g-max(round.r*.985,round.b))/max(round.g,.02));
+    c=grain(uPhoto,pq,uBox.z,vP); float l=dot(c,vec3(.25,.55,.2)), bare=1.-park*smoothstep(.01,.05,c.g-max(c.r,c.b)); c=mix(c,lawn(c),park);
+    l=mix(dot(round,vec3(.25,.55,.2)),l,mix(.3,1.,park)); vec3 pave=mix(c,vec3(1.04,1.,.92)*l,mix(1.,.82,park))/(1.+1.3*l);   // yards and paving: less blotchy
+    if(px<.8){ vec4 a=texture(uAsphalt,vP.xy/11.); pave*=(.78+.44*a.r)*(1.-.45*a.g*smoothstep(.45,.62,n2(vP.xy*.07+31.))); }
+    c=mix(c,pave,bare);
+    vec2 bb=vec2(dot(vP.xy,vec2(.925,.38)),dot(vP.xy,vec2(-.38,.925)));      // Back Bay's front gardens and yards: hedges, ivy and brick paths
+    if(bb.x>-1900.&&bb.x<-640.&&bb.y>-235.&&bb.y<170.){
+      float bed=n2(vP.xy*.33); vec3 green=vec3(.042,.075,.020)*(.6+.9*n2(vP.xy*2.7)), brick=vec3(.150,.092,.070)*(.85+.3*n2(vP.xy*6.));
+      c=mix(c,mix(brick,green,smoothstep(.36,.46,bed)),bare*.85);
+    }
+  }
   if(road+walk>0.){
     float wide=n2(vP.xy*.045); vec3 tar=vec3(.072,.069,.066)*(.80+.4*wide), stone=vec3(.253,.243,.226)*(.9+.2*wide);
     if(px<.8){                                                // near enough to see what it is made of
