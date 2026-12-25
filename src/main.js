@@ -171,6 +171,7 @@ document.addEventListener('visibilitychange', () => document.hidden && playing &
 const music = $('music');
 let audio, sound; // made on the first Fly: browsers only allow sound after a press
 function playSound() {
+  if (!audio) return;
   if (playing && $('sound').checked) {
     audio.resume();
     music.play();
