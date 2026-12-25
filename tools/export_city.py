@@ -9,7 +9,7 @@ import bpy, sys, os, json, math, time
 import numpy as np
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import outskirts
+import outskirts, scanned
 from outskirts import tile_box
 
 OUT = os.path.join(sys.argv[sys.argv.index('--') + 1], 'data')
@@ -17,6 +17,7 @@ os.makedirs(OUT + '/tiles', exist_ok=True)
 CLASSES = ['glass', 'office', 'brick', 'brownstone', 'limestone', 'mirror', 'pru', 'granite', 'gold', 'concrete', 'wood']
 SOLID = 11                                    # class ids from here on are plain colours, listed in the manifest
 FT = 0.3048006096012192
+MAX_TREES = 46036                             # as many as before the scan
 CELL = 381.0                                  # chunk size in metres: a quarter of a photo tile
 TERRAIN_KEEP = 0.16                           # share of terrain triangles kept
 BASE0 = -8.0                                  # base height is stored as (base - BASE0) * 4
@@ -129,12 +130,14 @@ C['PoolWater'] = solid('PoolWater', lin('#4c9fb0'), 0.05)
 FLOWERS = [solid(f'Flower{i}', lin(h)) for i, h in enumerate(('#c3303a', '#e27aa6', '#f0c540', '#f3efe6', '#e2672e', '#9b4fb0'))]
 manifest['solids'] = solids
 
-soups = {}
+soups, city = {}, set()                       # city: tile and place in it of the model's own detailed buildings, which keep their heights
 def tile_of(x, y):
     return f"{chr(ord('H') + math.floor((x / FT + 2500) / 5000))}_{4 - math.floor((y / FT + 2500) / 5000)}"
 def add_solid(s): soups.setdefault(tile_of(*s[0][:, :2].mean(0)), []).append(s)
 for o in D.objects:
-    if o.name.startswith(('Buildings_', 'BuildingsOSM_')): soups.setdefault(o.name.split('_', 1)[1], []).append(building_soup(o))
+    if o.name.startswith(('Buildings_', 'BuildingsOSM_')):
+        t = o.name.split('_', 1)[1]; soups.setdefault(t, []).append(building_soup(o))
+        if o.name.startswith('Buildings_'): city.add((t, len(soups[t]) - 1))
     elif o.name in ('PruMast', 'StateHouseDome'):
         soups[o.material_slots[0].name.split('_', 1)[1]].append(building_soup(o))
     elif o.name in ('SwanBoat0', 'SwanBoat1', 'SwanBoat2', 'WashingtonStatue', 'FrogPond'):
@@ -157,11 +160,9 @@ def tree_points(o, attrs=('variant', 'scale', 'rot')):
     ok = sc > 0.01; return co[ok], var[ok], sc[ok], rot[ok]
 pc, pv, ps, pr = tree_points(D.objects['Trees']); wc, wv, ws, wr = tree_points(D.objects['Willows'])
 pk, wk = rng.random(len(pc)), rng.random(len(wc))      # drawn before adding trees, so the old ones and the filler city keep theirs
-new = outskirts.trees(soups, ground, tiles, np.concatenate([pc[:, :2], wc[:, :2]]).tolist(), len(CLASSES), tile_of)
-new += (outskirts.rng.random(len(new[0])),)
-# everything below comes after the trees, so it cannot move them; trees under it are dropped
 extra = outskirts.missing(soups, ground, tiles, CLASSES, tile_of)
 for s in extra: add_solid(s)
+spent = sum(len(m[2]) for m in ground.meshes) + scanned.correct(soups, city, ground, CLASSES, tile_of, add_solid)
 colour = {s[0]: SOLID + i for i, s in enumerate(solids)}
 more = outskirts.harbour(soups, ground, tiles, CLASSES, tile_of, solid, lin, colour)
 for s in more: add_solid(s)
@@ -170,14 +171,7 @@ fixes += outskirts.vehicles(ground, tile_of, colour)
 for s in fixes: add_solid(s)
 more += fixes
 heaps, outlines = outskirts.heaps(ground, tile_of)
-g = outskirts.occupancy({0: extra + more}, 2, SOLID + len(solids))
-near = g.copy()
-for dx in (-1, 0, 1):
-    for dy in (-1, 0, 1): near |= np.roll(g, (dx, dy), (0, 1))
-free = ~outskirts.on(near, new[0][:, :2], 2)
-for ring in outlines: free &= ~outskirts.inside(new[0][:, :2], ring)
-new = tuple(a[free] for a in new)
-print(f'trees under new things: {(~free).sum()}')
+for s in scanned.add(soups, ground, tiles, outlines, spent, CLASSES, tile_of): add_solid(s)
 assert set(tiles) >= set(soups)
 names, parts, home, off = sorted(tiles), [], [], 0
 for i, t in enumerate(names):
@@ -229,7 +223,7 @@ for t in sorted(tiles):
             entry['chunks'].append({'v': put(buf), 'nv': len(buf), 'i': put(tri.astype(np.uint16)), 'ni': tri.size,
                                     'lo': [round(float(x), 3) for x in lo], 'span': [round(float(x), 3) for x in span]})
             n_tri += len(tri)
-    ground_meshes = [h[1:] for h in heaps if h[0] == t]
+    ground_meshes = [h[1:] for h in heaps + ground.meshes if h[0] == t]
     if t in terrain:
         o = terrain[t]
         m = o.modifiers.new('thin', 'DECIMATE'); m.ratio = TERRAIN_KEEP
@@ -272,6 +266,11 @@ def by_cell(c, v):
     return np.lexsort((v, cell)), cell
 order = by_cell(pc, pv)[0]; pc, pv, ps, pr = (a[order] for a in (pc, pv, ps, pr))
 rec = lambda c, s, r, k: np.column_stack([c, s, r, k]).astype(np.float32)
+# outside the race area the scan's trees replace the model's, except beyond the photos
+mine = ((pc[:, :2] >= outskirts.BOX[:2]) & (pc[:, :2] <= outskirts.BOX[2:])).all(1) | np.array([tile_of(*p) not in tiles for p in pc[:, :2]])
+pc, pv, ps, pr, pk = (a[mine] for a in (pc, pv, ps, pr, pk))
+new = scanned.trees(soups, ground, tiles, outlines, MAX_TREES - len(pc) - len(outskirts.BUSHES), tile_of)
+new += (outskirts.rng.random(len(new[0])),)
 pc, pv, ps, pr, pk = (np.concatenate(a) for a in zip((pc, pv, ps, pr, pk), new))
 i = np.arange(len(outskirts.BUSHES))                                                          # small trees, no random draws
 pc, pv, ps, pr, pk = (np.concatenate(a) for a in zip((pc, pv, ps, pr, pk), (outskirts.BUSHES, i % 4, 0.4 + i % 3 * 0.08, i * 2.4, i * 0.618 % 1)))

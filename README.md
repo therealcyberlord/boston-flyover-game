@@ -87,12 +87,14 @@ flowchart TD
 | `data/photos/` | small ground photos, sky and water mask |
 | `data/sharp/` | sharp ground photos, 3072 px: `.ktx` for chips that read ASTC, `.webp` for the rest |
 | `tools/outskirts.py` | the extra detail outside the ring area, used by `export_city.py` |
-| `tools/spots.json` | trains, trucks, boats, jets and some containers, and outlines of fields that must stay free of trees: read off the photos by eye, but most boats in the marinas are made up |
+| `tools/scanned.py` | ground, roof heights, missing buildings, raised roads and trees from a 2021 laser scan |
+| `tools/spots.json` | trains, trucks, boats, jets and some containers, outlines of fields that must stay free of trees, and corrections to the scan: read off the photos by eye, but most boats in the marinas are made up |
 
 ## Exporting the city again
 
 Only needed if the Blender scene changes. Run the cars after the city, because no car may stand in a building. `$SCENE` is the folder with `city/boston_park.blend`, `bpda/` and `mapdata/`.
 That folder is not in this repo. The photo steps use `sips`, so they need a Mac.
+The export also reads `$SCENE/mapdata/scan.npz`; `python3 tools/read_scan.py $SCENE` makes it from the public laser scan.
 
 ```bash
 blender -b $SCENE/city/boston_park.blend --python-exit-code 1 -P tools/export_city.py -- "$PWD"
@@ -113,4 +115,5 @@ sh tools/export_ktx.sh
 - Music: 'Clear Skies' by Scott Buckley – released under CC-BY 4.0. www.scottbuckley.com.au
 - Sound effects: made by the game itself
 - Buildings, terrain, aerial photos and street trees: City of Boston 3D model, 2023 orthophotos and tree list (PDDL)
-- Buildings and trees outside Boston, land outline, park trees, tanks, ships and car parks: © OpenStreetMap contributors (ODbL), https://www.openstreetmap.org/copyright
+- Ground, roof heights, raised roads and trees outside the ring area: USGS 3D Elevation Program, 2021 lidar (public domain)
+- Buildings outside Boston, land outline, park trees, tanks, ships and car parks: © OpenStreetMap contributors (ODbL), https://www.openstreetmap.org/copyright
