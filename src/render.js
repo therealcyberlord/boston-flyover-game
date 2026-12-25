@@ -1,7 +1,7 @@
 // Loads the exported city and draws it with plain WebGL2.
 import * as S from './shaders.js';
 import { mul, perspective, ortho, look, pose, frustum, sees, norm, dot, cross } from './math.js';
-import { seaplane, propeller, ring, car, carShapes, person, sailboat, shell, launch, wake, railcar } from './models.js';
+import { seaplane, propeller, ring, car, carShapes, person, sailboat, shell, harborBoats, wake, railcar } from './models.js';
 import { boats } from './boats.js';
 import { trains } from './trains.js';
 import { newPeople } from './people.js';
@@ -53,6 +53,7 @@ const TREE_NEAR = 180,
 const TRIM_FAR = 1000; // a cornice is thinner than a pixel by then
 const WATER = 0.45, // height of the river
   BOATS_FAR = 1600,
+  DOCKED_FAR = 700,
   TRAINS_FAR = 2500;
 const PEOPLE_FAR = 420; // the person shader has shrunk them away by then
 const CAR_NEAR = [240, 110]; // cars closer than this have every detail; the second is for phones
@@ -198,7 +199,7 @@ export async function loadCity(canvas, onProgress, light) {
       }),
     );
   };
-  let flat, wetPixels, treeData, treeModels, sprawlData, carData, streetData, trafficData;
+  let flat, wetPixels, treeData, treeModels, sprawlData, carData, streetData, trafficData, moored;
   await Promise.all([
     inTurn(names, 4, async (n) => addTile(n, await bin(`tiles/${n}.bin`))),
     inTurn(names, 3, async (n) => {
@@ -213,6 +214,7 @@ export async function loadCity(canvas, onProgress, light) {
     bin('cars.bin').then((b) => dress((carData = b))),
     bin('streets.bin').then((b) => (streetData = b)),
     bin('traffic.bin').then((b) => (trafficData = b)),
+    bin('boats.json').then((b) => (moored = JSON.parse(new TextDecoder().decode(b)))),
     ...trimFiles.map((f) => bin(f).then((b) => trim.push(...M.trim.filter((c) => c.file === f).map((c) => chunk(b, c, true))))),
     pic('sky.jpg').then((b) => {
       texture(SKY, gl.SRGB8_ALPHA8, gl.RGBA, b, gl.REPEAT);
@@ -470,7 +472,7 @@ export async function loadCity(canvas, onProgress, light) {
   const planeM = solidVao(seaplane()),
     propM = solidVao(propeller()),
     ringM = solidVao(ring()),
-    boatM = { sail: solidVao(sailboat()), shell: solidVao(shell()), launch: solidVao(launch()) },
+    boatM = { sail: solidVao(sailboat()), shell: solidVao(shell()) },
     wakeM = solidVao(wake()),
     trainM = { red: solidVao(railcar('#c8102e')), green: solidVao(railcar('#00843d')) };
   const foamB = gl.createBuffer(),
@@ -483,7 +485,7 @@ export async function loadCity(canvas, onProgress, light) {
   const beamVao = vao([[0, 2, F32, false, 8, 0, buffer(new Float32Array([-1, 0, 1, 0, 1, 1, -1, 0, 1, 1, -1, 1]))]]);
 
   const P = Object.fromEntries(
-    ['building', 'ground', 'farLand', 'sea', 'tree', 'car', 'nearCar', 'person', 'sprawl', 'sky', 'solid', 'beam', 'foam', 'spray', 'depth', 'treeDepth', 'heights', 'street', 'asphalt'].map((k) => [
+    ['building', 'ground', 'farLand', 'sea', 'tree', 'car', 'nearCar', 'boat', 'person', 'sprawl', 'sky', 'solid', 'beam', 'foam', 'spray', 'depth', 'treeDepth', 'heights', 'street', 'asphalt'].map((k) => [
       k,
       program(S[k]),
     ]),
@@ -798,6 +800,16 @@ export async function loadCity(canvas, onProgress, light) {
     carPlaces = new Uint16Array(carData),
     carLooks = new Uint8Array(carData);
 
+  // the boats of the marinas: the city model has them as plain shapes, which the detailed ones cover from near
+  const docked = moored
+      .map(([x, y, heading, long], i) => ({ kind: long >= 15 ? 1 : i % 2 ? 2 : 0, at: [x, y, (heading * Math.PI) / 180, long, i] }))
+      .filter(({ at: [x, y] }) => (isWater(x, y) ? heightAt(x, y) > 1.2 : Math.abs(heightAt(x, y) - 2.06) < 0.6)), // the plain one is there, and afloat
+    boatModels = harborBoats().map((mesh) => {
+      const [shape, list] = [buffer(mesh), gl.createBuffer()];
+      const attrs = [[0, 3, F32, false, 28, 0, shape], [1, 3, F32, false, 28, 12, shape], [2, 1, F32, false, 28, 24, shape], [3, 4, F32, false, 20, 0, list, 1], [4, 1, F32, false, 20, 16, list, 1]]; // prettier-ignore
+      return { verts: mesh.length / 7, list, vao: vao(attrs) };
+    });
+
   const people = newPeople(new Float32Array(streetData), heightAt, isWater, light ? 0.5 : 1),
     personMesh = person(),
     personB = buffer(personMesh),
@@ -959,6 +971,21 @@ export async function loadCity(canvas, onProgress, light) {
       gl.disable(gl.BLEND);
     }
 
+    const afloat = boats(view.time).filter((b) => within(BOATS_FAR)([b.x, b.y, 3], 20)),
+      boatsSeen = [
+        ...docked.filter(({ at: [x, y] }) => within(DOCKED_FAR)([x, y, 3], 40)),
+        ...afloat.filter((b) => b.kind === 'launch').map((b) => ({ kind: 0, at: [b.x, b.y, b.yaw, 9, b.speed] })),
+      ];
+    if (boatsSeen.length) use(P.boat);
+    boatModels.forEach((m, kind) => {
+      const list = boatsSeen.filter((b) => b.kind === kind).flatMap((b) => b.at);
+      if (!list.length) return;
+      gl.bindVertexArray(m.vao);
+      gl.bindBuffer(gl.ARRAY_BUFFER, m.list);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(list), gl.STREAM_DRAW);
+      gl.drawArraysInstanced(gl.TRIANGLES, 0, m.verts, list.length / 5);
+    });
+
     const moving = [...nearTrees, ...midTrees, farTrees];
     for (const k of moving) k.n = 0;
     const woods = T.groups
@@ -1015,8 +1042,7 @@ export async function loadCity(canvas, onProgress, light) {
     const showPlane = pl && !view.inside,
       body = showPlane && pose(pl.x, pl.y, pl.z, pl.yaw, pl.pitch, pl.roll);
     if (showPlane) put(planeM, body, 1);
-    const afloat = boats(view.time).filter((b) => within(BOATS_FAR)([b.x, b.y, 3], 20));
-    for (const b of afloat) put(boatM[b.kind], pose(b.x, b.y, WATER, b.yaw, 0, b.roll), 1);
+    for (const b of afloat) if (boatM[b.kind]) put(boatM[b.kind], pose(b.x, b.y, WATER, b.yaw, 0, b.roll), 1);
     for (const c of trains(view.time)) if (within(TRAINS_FAR)([c.x, c.y, c.z], 12)) put(trainM[c.kind], pose(c.x, c.y, c.z, c.yaw, c.pitch), 1);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);

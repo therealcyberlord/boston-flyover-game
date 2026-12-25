@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { carShapes } from '../src/models.js';
+import { carShapes, harborBoats } from '../src/models.js';
 
 const check = (mesh, parts, long) => {
   for (let i = 0; i < mesh.length; i += 7) {
@@ -17,4 +17,8 @@ test('cars are whole and stand on their wheels', () => {
     const low = Math.min(...mesh.filter((_, i) => i % 7 === 2));
     assert.ok(low > -0.06 && low < 0.01, `${low}`);
   }
+});
+
+test('boats are whole', () => {
+  for (const mesh of harborBoats()) check(mesh, [0, 1, 2, 3, 4, 5], 0.55);
 });

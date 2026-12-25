@@ -474,6 +474,33 @@ void main(){
 }`,
 };
 
+// motor boats, yachts and moored sailboats, stretched to their length
+export const boat = {
+  vs:
+    HEAD +
+    `
+layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNor; layout(location=2) in float aPart; layout(location=3) in vec4 aAt; layout(location=4) in float aSeed;
+uniform mat4 uVP; out vec3 vP; out vec3 vN; out float vZ; flat out vec3 fHull; flat out vec3 fCloth; flat out int fPart;
+float pick(float n){ return fract(sin(n*91.7+aSeed*13.7)*4375.85); }
+void main(){
+  float L=aAt.w; vec3 p=aPos*vec3(L,L,1.); fPart=int(aPart+.5); if(fPart==5) p.z=1.3+aPos.z*L; vZ=p.z;
+  mat2 m=mat2(cos(aAt.z),sin(aAt.z),-sin(aAt.z),cos(aAt.z)); float h=pick(1.), c=pick(2.);
+  vP=vec3(aAt.xy+m*p.xy,p.z+.3); vN=vec3(m*(aNor.xy/L),aNor.z);
+  fHull=h<.68?vec3(.70,.69,.66):h<.86?vec3(.016,.03,.075):h<.93?vec3(.10,.012,.014):vec3(.02,.075,.06);
+  fCloth=c<.5?vec3(.02,.05,.14):c<.75?vec3(.42,.38,.30):c<.9?vec3(.02,.09,.06):vec3(.16,.02,.025);
+  gl_Position=uVP*vec4(vP,1.);
+}`,
+  fs:
+    HEAD +
+    COMMON +
+    `
+in vec3 vP; in vec3 vN; in float vZ; flat in vec3 fHull; flat in vec3 fCloth; flat in int fPart;
+void main(){
+  vec3 c=fPart==0?vec3(.010,.015,.021):fPart==1?vZ<.38?vec3(.05,.016,.014):fHull:fPart==2?vec3(.70,.69,.66):fPart==3?vec3(.34,.21,.11):fPart==4?fCloth:vec3(.42,.43,.44);
+  finish(light(vP,normalize(vN),normalize(uCam-vP),c,fPart==0?.07:fPart==1?.22:fPart==4?.9:.4,0.,fPart==0?1.:fPart==1?.6:.35,1.),vP);
+}`,
+};
+
 // people: one mesh that walks, placed by people.js
 export const person = {
   vs:

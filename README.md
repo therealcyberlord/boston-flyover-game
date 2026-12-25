@@ -92,6 +92,7 @@ flowchart TD
 | `src/landmarks.js` | the ten places |
 | `src/math.js` | small matrix helpers |
 | `data/cars.bin` | 96,000 parked cars, 12 bytes each |
+| `data/boats.json` | the boats in the marinas: x, y, direction, length, the same list as in `tools/spots.json` |
 | `data/traffic.bin` | the routes of the moving cars |
 | `data/trim-*.bin` | cornices, chimneys, roof boxes, monuments and the roads on bridges, made by `tools/detail_buildings.js` |
 | `tools/monuments.js` | the monuments on Boston Common, used by `tools/detail_buildings.js` |

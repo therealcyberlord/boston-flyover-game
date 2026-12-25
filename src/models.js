@@ -299,7 +299,7 @@ export function ring(R = 30, r = 1.5, n = 64, m = 10) {
   return new Float32Array(o);
 }
 
-// Boats, bow at +x, water at z = 0. Each vertex is position, normal, colour, like the seaplane.
+// Boats, bow at +x, water at z = 0. Those of the river have a colour with each vertex, like the seaplane.
 const WHITE = lin('#eeece6'),
   WOOD = lin('#8a5a34'),
   NAVY = lin('#1f3350');
@@ -310,39 +310,90 @@ const flat = (out, color, ...corners) => {
   for (let i = 1; i + 1 < corners.length; i++) for (const p of [a, corners[i], corners[i + 1]]) out.push(...p, ...n, ...color);
 };
 
+// rings of a hull: [x, half width, height of the edge] from bow to stern; the fourth strip is the deck
+const hull = (stations, keel) =>
+  stations.map(([x, w, top]) => [[-w * 0.7, keel], [-w * 0.97, keel + (top - keel) * 0.55], [-w, top], [-w * 0.92, top + 0.03], [w * 0.92, top + 0.03], [w, top], [w * 0.97, keel + (top - keel) * 0.55], [w * 0.7, keel]].map(([y, z]) => [x, y, z])); // prettier-ignore
+
+// someone sitting there
+const sitter = (o, x, y, z, color) => {
+  loft(o, 2, [[z, x, y, 0.2, 0.2], [z + 0.3, x, y, 0.15, 0.19], [z + 0.52, x, y, 0.14, 0.22], [z + 0.62, x, y, 0.06, 0.07]], color, 8);
+  loft(o, 2, [[z + 0.6, x, y, 0.05, 0.05], [z + 0.7, x, y, 0.1, 0.09], [z + 0.8, x, y, 0.1, 0.09], [z + 0.88, x, y, 0.02, 0.02]], lin('#8a6248'), 8);
+}; // prettier-ignore
+
 /** A small sailing boat, 6 m long, like those of the boat club on the Esplanade. */
 export function sailboat() {
-  const o = [];
-  loft(o, 0, [[3.1, 0, 0.35, 0.03, 0.25], [2, 0, 0.25, 0.6, 0.42], [0, 0, 0.2, 0.95, 0.45], [-2.7, 0, 0.25, 0.75, 0.4], [-2.8, 0, 0.3, 0.02, 0.02]], WHITE, 10); // prettier-ignore
-  flat(o, WOOD, [1.6, -0.6, 0.62], [1.6, 0.6, 0.62], [-2.4, 0.6, 0.62], [-2.4, -0.6, 0.62]);
-  loft(o, 2, [[0.4, 0.9, 0, 0.06, 0.06], [8, 0.9, 0, 0.04, 0.04]], STEEL, 5);
-  flat(o, WHITE, [0.8, 0, 1.3], [-2.5, 0.7, 1.3], [-1.1, 0.35, 4.4], [0.8, 0, 7.9]);
-  flat(o, WHITE, [2.9, 0, 0.8], [0.9, 0.5, 1.1], [0.95, 0, 6.4]);
-  for (const x of [-1.2, -1.9]) loft(o, 2, [[0.5, x, -0.4, 0.2, 0.22], [1.25, x, -0.4, 0.2, 0.24], [1.6, x, -0.4, 0.11, 0.11]], x < -1.5 ? RED : NAVY, 6); // prettier-ignore
+  const o = [],
+    rings = hull([[3.1, 0.03, 0.78], [2.6, 0.38, 0.72], [1.8, 0.72, 0.66], [0.6, 0.95, 0.61], [-1, 0.98, 0.58], [-2.75, 0.76, 0.6]], -0.15); // prettier-ignore
+  cover(o, rings, (i, k) => (k === 3 ? (i < 2 ? CREAM : WOOD) : k === 2 || k === 4 ? NAVY : WHITE), true);
+  lid(o, rings.at(-1), -1, WHITE);
+  loft(o, 2, [[0.4, 0.9, 0, 0.05, 0.05], [8, 0.9, 0, 0.03, 0.03]], STEEL, 6);
+  loft(o, 0, [[0.85, 0, 1.25, 0.04, 0.04], [-1, 0.33, 1.25, 0.04, 0.04], [-2.5, 0.6, 1.25, 0.04, 0.04]], STEEL, 6); // boom
+  // a sail bellies out between its front edge [x, z foot, x, z top], and its foot runs back to [x, y, z]
+  const sail = (x0, z0, x1, z1, foot, deep) => {
+    const N = 7,
+      rows = Array.from({ length: N + 1 }, (_, i) => {
+        const f = i / N;
+        return Array.from({ length: N + 1 }, (_, k) => {
+          const c = (k / N) * (1 - f) ** 0.8;
+          return [x0 + (x1 - x0) * f + (foot[0] - x0) * c, foot[1] * c + deep * Math.sin(Math.PI * (k / N)) * (1 - f), z0 + (z1 - z0) * f + (foot[2] - z0) * c * (1 - f)];
+        });
+      }); // prettier-ignore
+    const panel = (i) => (i % 2 ? WHITE : lin('#dcdad2'));
+    cover(o, rows, panel, true);
+    cover(o, rows.map((r) => r.toReversed()), panel, true); // prettier-ignore
+  };
+  sail(0.84, 1.35, 0.88, 7.8, [-2.4, 0.58, 1.35], 0.38);
+  sail(2.95, 0.85, 1, 6.3, [0.7, 0.55, 1.05], 0.25);
+  sitter(o, -1.2, -0.45, 0.6, NAVY);
+  sitter(o, -1.95, -0.4, 0.6, RED);
   return new Float32Array(o);
 }
 
 /** A rowing eight, 17 m long. */
 export function shell() {
-  const o = [];
-  loft(o, 0, [[8.6, 0, 0.16, 0.02, 0.03], [5, 0, 0.1, 0.26, 0.17], [-5, 0, 0.1, 0.28, 0.17], [-8.4, 0, 0.16, 0.02, 0.03]], CREAM, 8); // prettier-ignore
+  const o = [],
+    rings = hull([[8.6, 0.02, 0.26], [6.5, 0.17, 0.25], [4.5, 0.27, 0.25], [-4.5, 0.28, 0.25], [-6.5, 0.18, 0.25], [-8.4, 0.02, 0.26]], -0.05); // prettier-ignore
+  cover(o, rings, (i, k) => (k === 3 && i === 2 ? WOOD : CREAM), true);
   for (let i = 0; i < 9; i++) {
     const x = 4.6 - i * 1.25,
       side = i % 2 ? 1 : -1;
-    loft(o, 2, [[0.2, x, 0, 0.22, 0.2], [0.8, x, 0, 0.2, 0.24], [1.08, x, 0, 0.1, 0.1]], i ? RED : NAVY, 6); // prettier-ignore
-    if (i < 8) flat(o, WHITE, [x - 0.3, side * 0.2, 0.55], [x - 0.2, side * 0.2, 0.55], [x + 0.55, side * 3.6, 0.1], [x + 0.25, side * 3.6, 0.1]);
+    sitter(o, x, 0, 0.22, i ? RED : NAVY);
+    if (i === 8) continue;
+    loft(o, 1, [[side * 0.1, 0.5, x - 0.25, 0.03, 0.03], [side * 3, 0.16, x + 0.33, 0.025, 0.025]], STEEL, 5);
+    for (const up of [1, -1]) flat(o, RED, ...[[x + 0.25, side * 2.95, 0.17], [x + 0.45, side * 2.95, 0.17], [x + 0.55, side * 3.55, 0.12], [x + 0.32, side * 3.55, 0.12]][side * up > 0 ? 'slice' : 'toReversed']()); // prettier-ignore
   }
   return new Float32Array(o);
 }
 
-/** A motor boat, 8 m long. */
-export function launch() {
-  const o = [];
-  loft(o, 0, [[4.2, 0, 0.85, 0.04, 0.15], [2.4, 0, 0.55, 1, 0.6], [-1, 0, 0.45, 1.25, 0.62], [-3.8, 0, 0.45, 1.2, 0.6], [-3.9, 0, 0.45, 0.02, 0.02]], NAVY, 10); // prettier-ignore
-  flat(o, CREAM, [2.4, -0.7, 1.12], [2.4, 0.7, 1.12], [-3.7, 1, 1.08], [-3.7, -1, 1.08]);
-  loft(o, 0, [[1.5, 0, 1.1, 0.7, 0.1], [0.9, 0, 1.4, 0.8, 0.75], [-1.4, 0, 1.4, 0.8, 0.75], [-1.5, 0, 1.4, 0.02, 0.02]], (i) => (i ? WHITE : GLASS), 8); // prettier-ignore
-  return new Float32Array(o);
-}
+/**
+ * Motor boats, yachts and moored sailboats, as long as each needs to be: x and y are shares of the length, z is in metres (for a mast a share too).
+ * Each vertex is position, normal and what it is: 0 glass, 1 hull, 2 white, 3 deck, 4 canvas, 5 mast. The plain boats of the city model hide inside.
+ */
+export const harborBoats = () =>
+  ['motor', 'yacht', 'sail'].map((kind) => {
+    const o = [];
+    const rings = hull([[0.54, 0.006, 1.75], [0.5, 0.045, 1.7], [0.4, 0.093, 1.6], [0.28, 0.13, 1.5], [0.12, 0.158, 1.42], [-0.2, 0.166, 1.36], [-0.52, 0.152, 1.36]], -0.4); // prettier-ignore
+    cover(o, rings, (i, k) => [k === 3 ? (i > 4 ? 3 : 2) : k === 2 || k === 4 ? 2 : 1], true);
+    lid(o, rings.at(-1), -1, [1]);
+    const cabin = (x0, x1, x2, x3, foot, roof, w) => {
+      const sill = foot + (roof - foot) * 0.35;
+      const ring = (x, up) => [[-w, foot], [-w * 0.99, up ? sill : foot], [-w * 0.9, up ? roof - 0.16 : foot], [-w * 0.84, up ? roof : foot], [w * 0.84, up ? roof : foot], [w * 0.9, up ? roof - 0.16 : foot], [w * 0.99, up ? sill : foot], [w, foot]].map(([y, z]) => [x, y, z]); // prettier-ignore
+      const mid = (x1 + x2) / 2;
+      const posts = [ring(x0, 0), ring(x1, 1), ring(mid + 0.008, 1), ring(mid - 0.008, 1), ring(x2 + 0.015, 1), ring(x2, 1), ring(x3, 0)];
+      cover(o, posts, (i, k) => [i === 0 ? (k > 0 && k < 6 ? 0 : 2) : (k === 1 || k === 5) && (i === 1 || i === 3) ? 0 : 2], false);
+    };
+    cabin(0.2, 0.06, -0.27, -0.32, 1.36, 2.72, 0.112);
+    if (kind === 'yacht') {
+      cabin(-0.03, -0.09, -0.26, -0.3, 2.7, 4.05, 0.08);
+      loft(o, 2, [[4, -0.24, 0, 0.004, 0.004], [6.2, -0.27, 0, 0.002, 0.002]], [4], 4);
+    }
+    if (kind === 'motor') loft(o, 0, [[-0.31, 0, 2.62, 0.1, 0.04], [-0.47, 0, 2.55, 0.1, 0.04]], [4], 8); // awning over the cockpit
+    if (kind === 'sail') {
+      loft(o, 2, [[0, 0.05, 0, 0.009, 0.009], [1.22, 0.05, 0, 0.007, 0.007]], [5], 6);
+      loft(o, 0, [[0.04, 0, 3.1, 0.004, 0.05], [0.02, 0, 3.12, 0.018, 0.2], [-0.36, 0, 3.05, 0.012, 0.14], [-0.4, 0, 3.02, 0.002, 0.02]], [4], 8);
+    }
+    return new Float32Array(o);
+  }); // prettier-ignore
 
 /** The two arms of a wake, 1 m long and across: made as long as the boat is fast. */
 export function wake() {

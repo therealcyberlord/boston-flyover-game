@@ -17,6 +17,7 @@ Newest version first, in plain words. The version players have now is marked "pu
 **Better**
 
 - Cars close by have rounded bodies, wheels, windows, lights and shadows instead of being two blocks.
+- Boats in the marinas and on the Charles have curved hulls, cabins, decks and rounded sails.
 - The picture gets a little softer where the city is dense, so flying stays smooth, and sharp again after.
 
 **Fixed**

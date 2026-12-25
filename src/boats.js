@@ -17,7 +17,7 @@ const ROUNDS = [
   ['launch', -1787, -164, 220, 170, 1.11, 5, 4.4],
 ];
 
-/** All boats at this time: { kind, x, y, yaw, roll }. */
+/** All boats at this time: { kind, speed, x, y, yaw, roll }. */
 export const boats = (time) =>
   ROUNDS.map(([kind, x, y, a, b, way, speed, start]) => {
     const t = start + (time * speed) / a,
@@ -26,6 +26,7 @@ export const boats = (time) =>
       [du, dv] = [-a * Math.sin(t), b * Math.cos(t)];
     return {
       kind,
+      speed,
       x: x + u * c - v * s,
       y: y + u * s + v * c,
       yaw: Math.atan2(du * s + dv * c, du * c - dv * s),
