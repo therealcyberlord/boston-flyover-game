@@ -67,7 +67,10 @@ def circle(x, y, r, n=16):
 HEAPS += [(7, circle(-95, 1500, 16)), (7, circle(-70, 1475, 14)), (6, circle(-150, 1530, 11)),
           (13, '268,-1915 288,-1918 293,-1935 280,-1950 262,-1945 264,-1928')]
 def square(x0, y0, x1, y1): return [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
-def spots(): return json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'spots.json')))
+def beside(name): return json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), name)))
+def spots(): return beside('spots.json')
+def trucks(): return beside('trucks.json')    # [x, y, heading, length, paint], found on the 2023 photos and checked by eye
+PAINTS = ('JetWhite', 'RailSilver', 'JetGrey', 'TailBlue', 'BoxGreen', 'TailRed', 'BoxRust', 'BoxOrange', 'TailYellow')
 # outlines of piers, courts and pitches (the map has no pitches): no trees on them
 BARE = spots()['bare']
 FENWAY = [(-2654, -1101), (-2580, -1101), (-2510, -1119), (-2495, -1162), (-2495, -1222), (-2555, -1250), (-2645, -1279),
@@ -633,7 +636,7 @@ def harbour(soups, ground, tiles, CLASSES, tile_of, solid, lin, colour):
         colour[n] = solid(n, rgb, r, m)
     steel, hull, rust, orange, green, stack = (solid(n, lin(h), r) for n, h, r in (('CraneSteel', '#7d93a8', 0.5), ('HullBlack', '#1d1e20', 0.6),
         ('BoxRust', '#8e4535', 0.6), ('BoxOrange', '#c8682c', 0.6), ('BoxGreen', '#2f7d5c', 0.6), ('StackGrey', '#b9b7b0', 0.9)))
-    colour |= {'CraneSteel': steel, 'HullBlack': hull, 'StackGrey': stack}
+    colour |= {'CraneSteel': steel, 'HullBlack': hull, 'StackGrey': stack, 'BoxRust': rust, 'BoxOrange': orange, 'BoxGreen': green}
     white, grey, navy, red, blue, yellow = (colour[n] for n in ('JetWhite', 'JetGrey', 'TailNavy', 'TailRed', 'TailBlue', 'TailYellow'))
     out = {'round': round_things(soups, ground, tiles, tile_of, white, stack, hull, concrete)}
     raze(soups, np.array(YARD), len(CLASSES))                     # the city model took some container stacks for houses
@@ -956,7 +959,7 @@ def vehicles(ground, tile_of, colour):
     white, grey, red, purple, silver, freight, stack = (colour[n] for n in ('JetWhite', 'JetGrey', 'TailRed', 'TailPurple', 'RailSilver', 'Freight', 'StackGrey'))
     busses = colour['BusWhite']
     z_at = lambda x, y: ground.z(x, y, tile_of(x, y)) or 0.4
-    out = {k: [] for k in ('trains', 'trailers', 'boats', 'jets')}
+    out = {k: [] for k in ('trains', 'trailers', 'trucks', 'boats', 'jets')}
     def put(kind, shape, cls): out[kind].append(soup(*shape, cls))
     for x0, y0, x1, y1, n in seen['trains']:
         a, b = np.array([x0, y0]), np.array([x1, y1]); step = math.dist(a, b) / n
@@ -987,6 +990,13 @@ def vehicles(ground, tile_of, colour):
             floor, top = (0.4, 3.4) if bus else (1.1, 4)
             nose = [(h, 3.2), (h - 2, top)] if cab else [(h, top)]
             put('trailers', prism(at, [(-h, floor), (h, floor), *nose, (-h, top)], 2.6, skip=(0,)), busses if bus else white if count * 7 % 5 else stack)
+    for x, y, heading, L, paint in trucks():                        # found on the photos; plain boxes, open below
+        at = frame(x, y, z_at(x, y), math.radians(heading)); h = L / 2
+        body = lambda floor, top, length, width, cls: put('trucks', prism(at, [(-length, floor), (length, floor), (length, top), (-length, top)], width, skip=(0,)), cls)
+        container = paint in (3, 4, 5, 6, 7) and min(abs(L - 6.1), abs(L - 12.2)) < 1
+        floor, top = (0, 2.6) if container else (0.6, 3.1) if paint == 8 else (0.5, 2.7) if L < 6.5 else (1.1, 3.9)      # yellow: school buses; short: vans
+        body(floor, top, h, 2.6, colour[PAINTS[paint]])
+        if not container: put('trucks', prism(at, [(-0.86 * h, 0), (0.86 * h, 0), (0.86 * h, floor), (-0.86 * h, floor)], 2.1, skip=(0, 2)), colour['HullBlack'])
     for i, (x, y, heading, L) in enumerate(seen['boats']):
         if near_box((x - L, y - L), (x + L, y + L)): continue
         dry = ground.z(x, y, tile_of(x, y)); at = frame(x, y, 0.3 if dry is None else dry + 0.8, math.radians(heading)); w = 0.3 * L

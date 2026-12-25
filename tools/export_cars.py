@@ -47,11 +47,10 @@ area[cells((O.BOX[0] - 5, O.BOX[1] - 5), (O.BOX[2] + 5, O.BOX[3] + 5))[0]] = 0
 s, p = cells(np.min(O.AIRPORT, 0), np.max(O.AIRPORT, 0))
 area[s][O.inside(p.reshape(-1, 2), O.AIRPORT).reshape(p.shape[:2]) & (area[s] < 3)] = 0
 
-for x0, y0, x1, y1, n, turn, *long in json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'spots.json')))['trailers']:
-    u = np.array([math.cos(math.radians(turn)), math.sin(math.radians(turn))])
-    for q in np.linspace((x0, y0), (x1, y1), n):               # not where a truck or trailer (2.6 m wide, 14 m unless told) stands
-        s, p = cells(q - 10, q + 10)
-        area[s][(np.abs((p - q) @ u) < (long or [14])[0] / 2 + 1) & (np.abs((p - q) @ (-u[1], u[0])) < 2.2)] = 0
+big = [(*q, turn, *(long or [14])) for x0, y0, x1, y1, n, turn, *long in O.spots()['trailers'] for q in np.linspace((x0, y0), (x1, y1), n)]
+for x, y, turn, long in big + [t[:4] for t in O.trucks()]:       # not where a truck or trailer (2.6 m wide) stands
+    u = np.array([math.cos(math.radians(turn)), math.sin(math.radians(turn))]); q = np.array([x, y]); s, p = cells(q - 10, q + 10)
+    area[s][(np.abs((p - q) @ u) < long / 2 + 1) & (np.abs((p - q) @ (-u[1], u[0])) < 2.2)] = 0
 
 # ---------------- what a car must not be on: the finished buildings, water ----------------
 manifest = json.load(open(DATA + '/manifest.json'))

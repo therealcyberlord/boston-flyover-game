@@ -88,6 +88,7 @@ flowchart TD
 | `data/sharp/` | sharp ground photos, 3072 px: `.ktx` for chips that read ASTC, `.webp` for the rest |
 | `tools/outskirts.py` | the extra detail outside the ring area, used by `export_city.py` |
 | `tools/scanned.py` | ground, roof heights, missing buildings, raised roads and trees from a 2021 laser scan |
+| `tools/trucks.json` | trucks, trailers, buses and containers, found on the photos and checked by eye |
 | `tools/spots.json` | trains, trucks, boats, jets and some containers, outlines of fields that must stay free of trees, and corrections to the scan: read off the photos by eye, but most boats in the marinas are made up |
 
 ## Exporting the city again
