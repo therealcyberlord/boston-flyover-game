@@ -2,7 +2,7 @@
 
 Newest version first, in plain words. The version players have now is marked "public".
 
-## Next (not public yet)
+## 1.2.1 (public since 25 December 2026)
 
 **Fixed**
 
