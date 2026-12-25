@@ -13,6 +13,15 @@ test('sidewalks run past joints, stop at walls and leave parkways out', () => {
   assert.ok(found.every((r) => Math.abs(r.mid[1]) < 6 && r.mid[2] === 1));
 });
 
+test('people cross a road only where a crosswalk is painted', () => {
+  const side = (x) => [x, -100, x, 100, 4, 0],
+    paint = [3, 5, 7].flatMap((y) => [-3, -1.8, -0.6, 0.6, 1.8, 3].flatMap((x) => [60 + x, -y - 1.5, 60 + x, -y + 1.5, 0.28, 2])), // across the first side street, south of the main one
+    found = routes(new Float32Array([...street(0, 200, 0, 3.2), ...side(60), ...side(140), ...paint]), () => 1, () => false, []),
+    ends = (south) => found.filter((r) => r.mid[1] < 0 === south).map((r) => [r.at[0], r.at.at(-3)]);
+  assert.deepEqual(ends(true), [[0, 135], [145, 195]]);
+  assert.deepEqual(ends(false), [[0, 55], [65, 135], [145, 195]]);
+});
+
 test('people keep to the sidewalk and move at walking speed', () => {
   const near = newPeople(streets, height, () => false, 6, []);
   const [a, b] = [Array.from(near(() => true, 100)), Array.from(near(() => true, 100.1))];

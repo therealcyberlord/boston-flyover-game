@@ -62,9 +62,42 @@ function even(line) {
   return out;
 }
 
-/** The sidewalks as routes: rows of x, y, z where one can walk without meeting a wall, a drop or water. */
+/** Returns onRoad(x, y): 0 off the road, 1 on a painted crosswalk, 2 anywhere else on it. */
+function crosswalks(streets) {
+  const CELL = 25,
+    cells = new Map(),
+    far = (o, x, y) => {
+      const [x0, y0, x1, y1] = [streets[o], streets[o + 1], streets[o + 2], streets[o + 3]],
+        [dx, dy] = [x1 - x0, y1 - y0],
+        t = Math.min(Math.max(((x - x0) * dx + (y - y0) * dy) / (dx * dx + dy * dy || 1), 0), 1);
+      return Math.hypot(x - x0 - dx * t, y - y0 - dy * t);
+    };
+  for (let o = 0; o < streets.length; o += 6) {
+    const paint = streets[o + 5] === 2 && streets[o + 4] > 0.14; // lane lines are thinner
+    if (streets[o + 5] !== 0 && !paint) continue;
+    const [x0, y0, x1, y1, half] = streets.subarray(o, o + 5),
+      reach = paint ? 2 : half;
+    for (let i = Math.floor((Math.min(x0, x1) - reach) / CELL); i <= (Math.max(x0, x1) + reach) / CELL; i++)
+      for (let j = Math.floor((Math.min(y0, y1) - reach) / CELL); j <= (Math.max(y0, y1) + reach) / CELL; j++) {
+        const key = i * 4096 + j;
+        if (!cells.has(key)) cells.set(key, [[], []]);
+        cells.get(key)[paint ? 1 : 0].push(o);
+      }
+  }
+  return (x, y) => {
+    const [roads, paint] = cells.get(Math.floor(x / CELL) * 4096 + Math.floor(y / CELL)) ?? [[], []];
+    let deep = 0; // metres in from the edge of the road
+    for (const o of roads) deep = Math.max(deep, streets[o + 4] - far(o, x, y));
+    if (!deep) return 0;
+    const near = deep < 1 ? 1.7 : 0.7; // the paint starts a little way in
+    return paint.some((o) => far(o, x, y) < near) ? 1 : 2;
+  };
+}
+
+/** The sidewalks as routes: rows of x, y, z where one can walk without meeting a wall, a drop, water or a road with no crosswalk. */
 export function routes(streets, heightAt, isWater, park = PARK) {
   const road = new Map(),
+    onRoad = crosswalks(streets),
     pieces = [];
   for (let i = 0; i < streets.length; i += 6) if (streets[i + 5] === 0) road.set(streets.slice(i, i + 4).join(), streets[i + 4]);
   for (let i = 0; i < streets.length; i += 6) {
@@ -80,7 +113,8 @@ export function routes(streets, heightAt, isWater, park = PARK) {
     for (const side of offset ? [-offset, offset] : [0]) {
       let row = [];
       const close = () => {
-        if (row.length >= 6) out.push(newRoute(row, !offset, inPark));
+        while (row.length && onRoad(...row.at(-1))) row.pop(); // nobody turns round in the road
+        if (row.length >= 4) out.push(newRoute(row, !offset, inPark));
         row = [];
       };
       mid.forEach((p, i) => {
@@ -92,6 +126,9 @@ export function routes(streets, heightAt, isWater, park = PARK) {
           z = heightAt(x, y);
         if (isWater(x, y) || Math.abs(z - heightAt(...p)) > 0.8) return close(); // in a building
         if (row.length && Math.abs(z - row.at(-1)[2]) > 1) close(); // onto or off a bridge
+        const last = row.at(-1);
+        if (last && [0.2, 0.4, 0.6, 0.8, 1].some((f) => onRoad(last[0] + (x - last[0]) * f, last[1] + (y - last[1]) * f) === 2)) close();
+        if (!row.length && onRoad(x, y)) return;
         row.push([x, y, z]);
         if (row.length === LONGEST) close();
       });
