@@ -87,7 +87,8 @@ flowchart TD
 | `src/landmarks.js` | the ten places |
 | `src/math.js` | small matrix helpers |
 | `data/cars.bin` | 102,000 cars, 12 bytes each |
-| `data/trim-*.bin` | cornices, chimneys, roof boxes and the roads on bridges, made by `tools/detail_buildings.js` |
+| `data/trim-*.bin` | cornices, chimneys, roof boxes, monuments and the roads on bridges, made by `tools/detail_buildings.js` |
+| `tools/monuments.js` | the monuments on Boston Common, used by `tools/detail_buildings.js` |
 | `tools/garages.json`, `tools/bridges.json` | outlines of parking garages, so they are drawn as open decks, and the roads on bridges |
 | `data/photos/` | small ground photos, sky and water mask |
 | `data/sharp/` | sharp ground photos, 3072 px: `.ktx` for chips that read ASTC, `.webp` for the rest |

@@ -11,6 +11,7 @@
 */
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { monuments } from './monuments.js';
 
 const DATA = new URL('../data/', import.meta.url).pathname.replaceAll('%20', ' ');
 const START = 32, // wall start: (metres along the wall from the chunk's corner + 1000) * 32
@@ -33,6 +34,10 @@ const WRONG = [
   [-432, 530, -345, 606, 63, 0, 7], // Liberty Hotel, the old jail
   [-693, 20, -652, 64, 20, 2, 9], // Hatch Shell
 ];
+const PLAIN = [ // the same, but painted in one of M.solids: x0, y0, x1, y1, name
+  [-81, -174, -64, -157, 'Granite'], // Soldiers and Sailors Monument
+  [-4, -298, 10, -283, 'Limestone'], // Parkman Bandstand
+];
 const OLD_HOUSES = ['brick', 'brownstone', 'limestone', 'granite'];
 const GARAGES = JSON.parse(fs.readFileSync(new URL('garages.json', import.meta.url))).map((ring) => {
   const [xs, ys] = [0, 1].map((k) => ring.map((p) => p[k]));
@@ -51,11 +56,12 @@ const garageAt = (x, y) =>
 const M = JSON.parse(fs.readFileSync(DATA + 'manifest.json'));
 const OLD = M.stride ?? 12;
 const lin = (h) => [1, 3, 5].map((i) => +((parseInt(h.slice(i, i + 2), 16) / 255) ** 2.2).toFixed(4));
-const TRIM = { TrimStone: '#c4baa6', TrimBrown: '#54413a', TrimGreen: '#64806f', TrimDark: '#3a3736', TrimBrick: '#7c4436', RoofUnit: '#93979a', DeckRoad: '#4c4b4a', DeckWhite: '#c9c7be', DeckYellow: '#c39a35' };
+const TRIM = { TrimStone: '#c4baa6', TrimBrown: '#54413a', TrimGreen: '#64806f', TrimDark: '#3a3736', TrimBrick: '#7c4436', RoofUnit: '#93979a', DeckRoad: '#4c4b4a', DeckWhite: '#c9c7be', DeckYellow: '#c39a35', RedMarble: '#7d4a40', BrownBronze: '#704a35', Paving: '#938b80' };
 M.solids = M.solids.filter(([n]) => !(n in TRIM));
 const SOLID = Object.fromEntries(Object.keys(TRIM).map((n, i) => [n, 11 + M.solids.length + i]));
-for (const [n, h] of Object.entries(TRIM)) M.solids.push([n, lin(h), n === 'RoofUnit' ? 0.5 : 0.8, 0]);
-assert(M.solids.length <= 40, 'the shader has room for 40 plain colours');
+for (const [n, h] of Object.entries(TRIM)) M.solids.push([n, lin(h), n === 'RoofUnit' ? 0.5 : n === 'BrownBronze' ? 0.45 : 0.8, 0]);
+const material = (name) => 11 + M.solids.findIndex(([n]) => n === name);
+assert(M.solids.length <= 44, 'the shader has room for 44 plain colours');
 
 /** The same steps as octa() in the shader, so both agree on the direction of a wall. */
 function normal(a, b) {
@@ -344,6 +350,18 @@ function deck([x0, y0, x1, y1, half, kind], height = bridgeHeight) {
   }
 }
 
+const PARK = [-540, -330, 240, 90]; // Boston Common and the Public Garden
+const lawn = []; // its ground, as triangles
+function ground(x, y) {
+  for (const [a, b, c] of lawn) {
+    const area = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]),
+      s = ((b[0] - x) * (c[1] - y) - (b[1] - y) * (c[0] - x)) / area,
+      t = ((c[0] - x) * (a[1] - y) - (c[1] - y) * (a[0] - x)) / area;
+    if (s > -1e-6 && t > -1e-6 && s + t < 1.000001) return s * a[2] + t * b[2] + (1 - s - t) * c[2];
+  }
+  throw new Error(`no ground at ${x} ${y}`);
+}
+
 /** Rewrites one tile and adds its trim. */
 function tile(name) {
   const t = M.tiles[name],
@@ -364,7 +382,8 @@ function tile(name) {
         mid = [0, 1].map((k) => (p[0][k] + p[1][k] + p[2][k]) / 3),
         garage = v[f + 8] < 11 && v[f + 11] < 45 && [1.5, -1.5].some((d) => garageAt(mid[0] - n[0] * d, mid[1] - n[1] * d)),
         wrong = WRONG.find((k) => mid[0] > k[0] && mid[1] > k[1] && mid[0] < k[2] && mid[1] < k[3] && v[f + 11] < k[4] && v[f + 8] === k[5]),
-        cls = garage ? 9 : wrong ? wrong[6] : v[f + 8];
+        plain = PLAIN.find((k) => mid[0] > k[0] && mid[1] > k[1] && mid[0] < k[2] && mid[1] < k[3]),
+        cls = plain ? material(plain[4]) : garage ? 9 : wrong ? wrong[6] : v[f + 8];
       kinds[i / 3] = cls;
       raster(map, w, x0, y0, p);
       rasterBridge(p);
@@ -376,6 +395,14 @@ function tile(name) {
     }
     return { c, v, index, kinds, wall: new Uint32Array(c.ni / 3), top: new Uint8Array(c.ni / 3) };
   });
+  for (const c of t.terrain)
+    for (let i = 0; i < c.ni; i += 3) {
+      const p = [0, 1, 2].map((k) => {
+        const v = c.v + raw.readUInt16LE(c.i + (i + k) * 2) * 8;
+        return c.lo.map((lo, a) => lo + (c.span[a] * raw.readUInt16LE(v + a * 2)) / 65535);
+      });
+      if (p.some(([x, y]) => x > PARK[0] && y > PARK[1] && x < PARK[2] && y < PARK[3])) lawn.push(p);
+    }
   const byChunk = new Map(chunks.map((k) => [k.c, k]));
   let count = 0;
   for (const g of walls(tris)) {
@@ -448,6 +475,7 @@ assert(normal(...oct([0.6, -0.8, 0])).every((v, i) => Math.abs(v - [0.6, -0.8, 0
 }
 for (const name of Object.keys(M.tiles)) tile(name);
 for (const b of BRIDGES) deck(b);
+monuments(add, Object.fromEntries(M.solids.map(([n]) => [n, material(n)])), ground);
 
 M.stride = 16;
 M.trim = [];
