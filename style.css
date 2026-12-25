@@ -317,6 +317,9 @@ a {
     opacity 0.5s,
     visibility 0s 0.5s;
 }
+.wander :is(#found, #found + span, #clock) {
+  display: none;
+}
 #score {
   position: absolute;
   left: 28px;

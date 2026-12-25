@@ -25,7 +25,7 @@ Each ring tells you about its landmark, and your best time for all ten is saved 
 On a phone or tablet, steer with the left stick, hold **Fast** or **Slow**, and drag to look around.
 The buttons at the top start over, turn sound on or off, change the view and pause.
 
-**Settings**, on the first screen and when paused, can turn day into night.
+**Settings**, on the first screen and when paused, can turn day into night, or hide the rings so you can just wander.
 
 ## Run it
 

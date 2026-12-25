@@ -229,7 +229,7 @@ function note(title, small, text, time) {
 function play(dt) {
   const on = (...codes) => codes.some((k) => keys.has(k));
   // for the first two seconds the plane turns to the first ring by itself, unless the player steers
-  const lead = seconds < 2 ? turnTo(plane, target.x, target.y) : 0;
+  const lead = target && seconds < 2 ? turnTo(plane, target.x, target.y) : 0;
   const input = {
     turn: on('KeyA', 'ArrowLeft') - on('KeyD', 'ArrowRight') || -stick.x * Math.abs(stick.x) || lead, // squared: gentle near the middle
     climb: on('KeyW', 'ArrowUp') - on('KeyS', 'ArrowDown') || stick.y * Math.abs(stick.y),
@@ -263,7 +263,7 @@ function play(dt) {
   noteTimer -= dt;
   if (noteTimer < 0) $('note').classList.remove('on');
 
-  const left = rings.filter((r) => !r.found);
+  const left = ringsLeft();
   if (left.length) seconds += dt;
   const hit = left.find((r) => Math.hypot(r.x - plane.x, r.y - plane.y, r.z - plane.z) < CATCH);
   if (!hit) return;
@@ -273,6 +273,9 @@ function play(dt) {
   note(hit.name, hit.year, hit.fact, 9);
   if (left.length === 1) finish();
 }
+
+/** The rings still to fly through: none while they are switched off. */
+const ringsLeft = () => ($('rings').checked ? rings.filter((r) => !r.found) : []);
 
 function finish() {
   const best = Number(localStorage.getItem('flyover-best')) || Infinity;
@@ -350,7 +353,7 @@ function hud(VP, target) {
   };
   rings.forEach((r, i) => {
     const { x, y, behind } = spot(r);
-    dots[i].hidden = r.found || r === target || behind;
+    dots[i].hidden = !target || r.found || r === target || behind;
     place(dots[i], x, y);
   });
 
@@ -398,9 +401,9 @@ function frame(now) {
     menu = stillMenu ? menuPose(0) : menuPose(time, time / 2.6);
     plane = menu.plane;
   } else if (playing) play(dt);
-  const left = rings.filter((r) => !r.found).sort((a, b) => distance(a) - distance(b));
+  const left = ringsLeft().sort((a, b) => distance(a) - distance(b));
   // stays on one ring until another is much closer, so the arrow does not flip between two
-  if (started && (!target || target.found || distance(left[0]) < distance(target) / 3)) target = left[0];
+  if (!left.length || !target || (started && (target.found || distance(left[0]) < distance(target) / 3))) target = left[0];
   const VP = city.draw({
     ...(started ? camera(dt) : menu),
     time,
@@ -412,6 +415,7 @@ function frame(now) {
     rings: left.map((r) => ({ ...r, near: r === target })),
   });
   document.body.classList.add('ready'); // fades the picture in
+  document.body.classList.toggle('wander', !$('rings').checked);
   if (started) hud(VP, target);
 }
 
