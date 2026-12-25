@@ -7,9 +7,14 @@ Newest version first, in plain words. The version players have now is marked "pu
 **Better**
 
 - Streets are real asphalt now, with sidewalks, curbs, lane lines and crosswalks, where there was a dark blue blur.
+- Buildings have whole windows with frames, sills and blinds, brick and stone courses, cornices, chimneys and slate roofs. Back Bay changed the most.
+- Parking garages look like parking garages, so the cars on their roofs make sense.
+- Bridges and ramps have roads with lane lines, and Back Bay has front gardens.
+- Churches in Back Bay and the old Charles Street jail are brick and stone instead of blue glass, Charles/MGH station is glass instead of brick, and the Hatch Shell looks like a shell.
 - Trees have leaves, branches and ragged crowns instead of flat facets.
 - Water moves: the Charles drifts toward the harbor, wind waves and gusts cross it, and foam laps at the banks.
 - Lawns are green, not pale mint.
+- Glass towers have roof edges and roof equipment.
 - Roofs, lots and plazas are clean paving. The aerial photos had left black, turquoise and green stains on them.
 
 ## 1.1 (public since 25 December 2026)

@@ -126,15 +126,15 @@ export const building = {
     HEAD +
     DECODE +
     `
-layout(location=0) in vec3 aPos; layout(location=1) in vec2 aNor; layout(location=2) in uvec4 aFace;
-uniform mat4 uVP; out vec3 vP; out vec3 vN; flat out vec3 fN; flat out uvec4 fA;
-void main(){ vP=uLo+uSpan*aPos; vN=fN=octa(aNor); fA=aFace; gl_Position=uVP*vec4(vP,1.); }`,
+layout(location=0) in vec3 aPos; layout(location=1) in vec2 aNor; layout(location=2) in uvec4 aFace; layout(location=3) in uvec2 aWall;
+uniform mat4 uVP; out vec3 vP; out vec3 vN; flat out vec3 fN; flat out uvec4 fA; flat out uvec2 fW;
+void main(){ vP=uLo+uSpan*aPos; vN=fN=octa(aNor); fA=aFace; fW=aWall; gl_Position=uVP*vec4(vP,1.); }`,
   fs:
     HEAD +
     COMMON +
     `
-in vec3 vP; in vec3 vN; flat in vec3 fN; flat in uvec4 fA;
-uniform sampler2D uPhoto; uniform vec3 uBox; uniform vec4 uWetBox;
+in vec3 vP; in vec3 vN; flat in vec3 fN; flat in uvec4 fA; flat in uvec2 fW;
+uniform vec3 uLo; uniform sampler2D uPhoto; uniform vec3 uBox; uniform vec4 uWetBox;
 uniform vec3 uPal[33]; uniform vec4 uGrid[11]; uniform vec2 uGloss[11]; uniform vec3 uSolid[40]; uniform vec2 uSolidGloss[40];
 // share of the pixel covered by a stripe of width w in every unit of x; stays smooth however small the pattern gets
 float stripeI(float x,float w){ return floor(x)*w+clamp(fract(x)-.5+w*.5,0.,w); }
@@ -160,8 +160,12 @@ void main(){
     float rA=fract(seed*13.7), rB=fract(seed*29.3), rC=fract(seed*7.1);
     if(cls==10) base*=(.55+.6*rA)*(1.-.22*stripe(z/.2,.25,dz/.2));   // painted boards: every house its own shade
     if(!curtain){ ws*=rA*.5+.8; fh*=rB*.18+.92; a=min(a*(rC*.6+.75),.9); if(cls==1&&rC>.8) a=.96; }
-    float fu=u/ws, fv=z/fh, wu=du/ws, wv=dz/fh;
-    vec2 r=mix(hash(ivec3(floor(fu),floor(fv),int(fA.y))),vec2(.5),smoothstep(.25,.9,max(wu,wv)));
+    float width=float(fW.y)/50.;                                // of this wall, so only whole windows fit between its corners
+    if(fW.y>0u){ float want=ws; ws=width/max(floor(width/ws+.4),1.); if(!curtain) a=width<.6?0.:min(a*want,ws-min(.3,ws*.3))/ws; u=dot(vP.xy-uLo.xy,tn)-(float(fW.x)/32.-1000.); }
+    float street=!curtain&&bh>7.5&&b>0.?4.1:0.;                  // the street floor is taller than the others
+    if(street>0.) fh=(bh-street-1.3)/max(floor((bh-street-1.3)/fh+.5),1.);
+    bool low=z<street; float fu=u/ws, fv=low?z/street:(z-street)/fh, wu=du/ws, wv=dz/(low?street:fh);
+    vec2 r=mix(hash(ivec3(floor(fu),floor(fv),int(fA.y+fW.x*7u)+(low?999:0))),vec2(.5),smoothstep(.25,.9,max(wu,wv)));
     float top=1.-smoothstep(bh-1.7-dz,bh-1.5+dz,z);
     float dirt=(.78+.44*n2(vec2(u,z)*.35))*(.90+.2*n2(vec2(u*3.,z*.08)));
     if(curtain){
@@ -171,11 +175,43 @@ void main(){
       alb=mix(vec3(.32,.35,.38),gl,glass); rough=mix(.35,uGloss[cls].x+r.y*.03,glass); metal=mix(.9,uGloss[cls].y,glass); spec=mix(.5,1.,glass);
       n=normalize(n+vec3(tn*(r.x-.5),r.y-.5)*.022*glass);       // panes are never perfectly in line
     } else {
-      float win=b>0.?stripe(fu,a,wu)*stripe(fv,b,wv)*top*smoothstep(.4,.8,z):0.;
-      vec3 gl=mix(vec3(.0123,.0212,.0331),vec3(.013,.0203,.0176),rB); gl=mix(gl,vec3(.102,.087,.065),smoothstep(.84,.88,r.x));
+      bool old=cls==2||cls==3||cls==4||cls==7;
+      base*=mix(vec3(1.10,.97,.90),vec3(.90,1.,1.07),rA)*(.80+.42*rC);    // no two houses quite alike
+      float tall=low?street:fh, px=max(du,dz), near=b>0.&&a>0.?1.-smoothstep(.10,.26,px):0.;
+      vec3 trim=cls==2?mix(vec3(.50,.45,.37),vec3(.30,.17,.12),step(.7,rC)):cls==3?base*1.45:min(base*1.3,vec3(.8));
+      float win=b>0.&&a>0.?stripe(fu,a,wu)*stripe(fv,b,wv)*top*smoothstep(.4,.8,z):0.;
+      vec3 gl=mix(vec3(.0123,.0212,.0331),vec3(.013,.0203,.0176),rB), wall=base*dirt; gl=mix(gl,vec3(.102,.087,.065),smoothstep(.84,.88,r.x));
       gl=mix(gl*(rA*.6+.7),vec3(.042,.045,.048),smoothstep(.68,.72,r.y));
-      float sill=b>0.?stripe(fv+b*.5+.04,.05,wv)*stripe(fu,min(a+.08,1.),wu)*top:0.;   // light sill under each window
-      alb=mix(base*dirt*(1.+.35*sill),gl,win); rough=mix(uGloss[cls].x,.06,win); metal=mix(uGloss[cls].y,0.,win); spec=mix(.35,1.,win);
+      if(old){
+        wall*=1.-(cls==2?.16:.07)*(1.-smoothstep(.02,.06,px))*max(stripe(z/(cls==2?.075:.45),.16,dz/(cls==2?.075:.45)),0.);   // courses of brick or stone
+        wall*=.88+.24*n2(vec2(u*3.1,z*11.));
+        float belt=smoothstep(street-.16-dz,street-.16+dz,z)*(1.-smoothstep(street+.14-dz,street+.14+dz,z))*step(.1,street), foot=1.-smoothstep(1.-dz,1.+dz,z);
+        wall=mix(wall,trim*dirt,max(belt,foot*.8));
+      }
+      alb=wall*(1.+.35*(b>0.?stripe(fv+b*.5+.04,.05,wv)*stripe(fu,min(a+.08,1.),wu)*top:0.));
+      alb=mix(alb,gl,win); rough=mix(uGloss[cls].x,.06,win); metal=mix(uGloss[cls].y,0.,win); spec=mix(.35,1.,win);
+      if(near>0.&&z<bh-1.1){                                    // close by, every window is a hole in the wall with a frame, blinds, a lintel and a sill
+        vec2 q=(vec2(fract(fu),fract(fv))-.5)*vec2(ws,tall), h=.5*vec2(a*ws,b*tall); float e=max(px,.012);
+        bool door=low&&old&&r.x>.78, shop=low&&!old; if(door){ q.y+=tall*.5-1.75; h=vec2(min(h.x,.65),1.35); } if(shop){ h=vec2(ws*.5-.12,tall*.5-.55); q.y+=.2; }
+        float arch=old&&rB>.55&&!shop?.22:0.; vec3 wn=normalize(vec3(gn.xy,0.)); if(dot(wn,v)<0.) wn=-wn;
+        float deep=old?.24:.14; vec2 look=vec2(dot(v.xy,tn),v.z)/max(dot(v,wn),.12), sun=vec2(dot(uSun.xy,tn),uSun.z)/max(dot(uSun,wn),.12);
+        vec2 g=q-look*deep, sh=g+sun*deep;                       // the spot on the glass that this ray meets, and where the sun ray to it crosses the wall
+        #define INSIDE(p,m) (clamp((h.x-(m)-abs((p).x))/e+.5,0.,1.)*clamp((h.y-(m)-arch*(p).x*(p).x/(h.x*h.x)-(p).y)/e+.5,0.,1.)*clamp((h.y-(m)+(p).y)/e+.5,0.,1.))
+        float hole=INSIDE(q,0.), pane=INSIDE(g,0.), glass=INSIDE(g,.07), lit=dot(uSun,wn)>0.?mix(.35,1.,INSIDE(sh,0.)):1.;
+        float bars=clamp((.035-abs(g.y-(old?0.:h.y*.35)))/e+.5,0.,1.); if(h.x>.45||!old) bars=max(bars,clamp((.022-abs(g.x))/e+.5,0.,1.));
+        vec3 frame=rC<.45?vec3(.55,.53,.48):rC<.75?vec3(.035,.035,.034):vec3(.10,.075,.05);
+        float blind=r.y>.35&&!low?clamp((g.y-h.y*(1.-1.5*fract(r.y*7.3)))/e+.5,0.,1.):0.;
+        vec3 inside=mix(gl,vec3(.27,.25,.21)*(.6+.5*fract(r.x*5.7)),blind*.75);
+        if(door){ inside=mix(vec3(.07,.022,.016),vec3(.02,.032,.026),step(.5,fract(r.x*9.1)))*(.8+.4*step(abs(abs(g.x)-h.x*.45),h.x*.28)); bars=0.; }
+        vec3 c=mix(frame,inside,glass*(1.-bars))*lit; c=mix(base*.42,c,pane); c=mix(wall,c,hole);
+        if(old&&!door){                                          // stone over and under the hole, with the shade it throws
+          float over=clamp((h.x+.12-abs(q.x))/e+.5,0.,1.)*clamp((h.y+.24-arch*.6*q.x*q.x/(h.x*h.x)-q.y)/e+.5,0.,1.)*step(0.,q.y), under=clamp((h.x+.14-abs(q.x))/e+.5,0.,1.)*clamp((h.y+.15+q.y)/e+.5,0.,1.)*step(q.y,0.);
+          float shade=clamp((h.x+.10-abs(q.x))/e+.5,0.,1.)*clamp((h.y+.30+q.y)/e+.5,0.,1.)*step(q.y,-h.y);
+          c=mix(c,mix(wall*(1.-.4*shade),trim*dirt,max(over,under)),1.-hole);
+        }
+        float shiny=hole*pane*glass*(1.-bars)*(door?0.:1.);
+        alb=mix(alb,c,near); rough=mix(rough,mix(uGloss[cls].x,.06,shiny),near); metal*=1.-near; spec=mix(spec,mix(.35,1.-.55*blind,shiny),near);
+      }
       if(cls==9&&fA.w==1u&&(vP.x<-1900.||vP.x>1500.||vP.y<-1500.||vP.y>1400.)){   // big sheds outside the race box: metal siding, loading doors, on some a dark band
         base=seed<.25?vec3(.42,.44,.45):seed<.5?vec3(.66,.65,.60):seed<.75?vec3(.30,.37,.43):vec3(.55,.51,.44);
         float door=stripe(u/8.5,.4,du/8.5)*smoothstep(.4-dz,.4+dz,z)*(1.-smoothstep(4.2-dz,4.2+dz,z)), band=rB<.5?smoothstep(6.1-dz,6.1+dz,z)*(1.-smoothstep(6.9-dz,6.9+dz,z)):0.;
@@ -183,8 +219,16 @@ void main(){
         alb=mix(base*dirt*(1.-.1*stripe(u/.9,.3,du/.9))*(1.-.22*band),mix(vec3(.07,.075,.08),vec3(.22,.23,.24),shade),door);
       }
     }
+    if(cls==9&&fW.y>0u){                                       // a parking garage: open decks between concrete rails and columns
+      float open=stripe(z/3.1-.12,.5,dz/3.1)*(1.-stripe(u/7.5,.07,du/7.5))*(1.-smoothstep(bh-1.5-dz,bh-1.3+dz,z));
+      alb=mix(base*dirt*1.15,vec3(.016,.017,.019)*(1.+2.*step(.7,hash(ivec3(floor(u/2.6),floor(z/3.1),fA.y)).x)),open);
+    }
+    float slant=cls==2||cls==3||cls==4||cls==7?smoothstep(.12,.18,abs(gn.z)):0.;                                  // steep roofs and spires: slates, not stretched windows
+    if(slant>0.){ float row=.3; alb=mix(alb,mix(vec3(.085,.083,.086),base*.55,step(.6,rA))*dirt*(1.-.25*stripe(z/row,.2,dz/row)),slant); rough=mix(rough,.75,slant); metal*=1.-slant; spec=mix(spec,.35,slant); }
     ao=mix(mix(.55,1.,smoothstep(0.,22.,z)),1.,roof);          // streets are darker near the ground
-    vec3 deck=mix(grain(uPhoto,(vP.xy-uBox.xy)*uBox.z,uBox.z,vP),vec3(.262,.238,.202),wet);    // piers sit where the photo only shows flat water
+    vec3 tar=grain(uPhoto,(vP.xy-uBox.xy)*uBox.z,uBox.z,vP); float tl=dot(tar,vec3(.25,.55,.2));   // the photo's roofs are stained and tinted: keep a fifth of the colour, tone the bright ones down
+    tar=mix(tl*(seed<.4?vec3(1.02,1.,.96):seed<.75?vec3(.92,.90,.88):vec3(.72,.70,.69)),tar,.2)/(1.+1.1*tl);
+    vec3 deck=mix(tar,vec3(.262,.238,.202),wet);    // piers sit where the photo only shows flat water
     if(abs(gn.z)>.55&&abs(gn.z)<.96){                          // rows of slates on pitched roofs, .32 m apart up the slope
       float row=.32*length(gn.xy);
       deck*=1.-.18*stripe(z/row,.2,dz/row)*(1.-smoothstep(60.,120.,length(uCam-vP)));

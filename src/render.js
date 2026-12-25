@@ -46,6 +46,7 @@ const WET_W = 1536,
 const TREE_NEAR = 180,
   TREE_MID = 600, // metres: a ragged edge of sprigs, then fewer and larger ones, then only the round body
   TREE_FAR = 2200; // from here on half of the trees is enough
+const TRIM_FAR = 1000; // a cornice is thinner than a pixel by then
 const CAR_FAR = 650; // the car shader has sunk them flat by then
 
 /**
@@ -125,9 +126,10 @@ export async function loadCity(canvas, onProgress, light) {
     return r;
   };
   const M = await (await get('manifest.json')).json();
-  const names = Object.keys(M.tiles);
+  const names = Object.keys(M.tiles),
+    trimFiles = [...new Set(M.trim.map((c) => c.file))];
   let done = 0;
-  const total = names.length * 2 + 8;
+  const total = names.length * 2 + 8 + trimFiles.length;
   const bin = async (p) => {
     const b = await (await get(p)).arrayBuffer();
     onProgress(++done / total);
@@ -149,31 +151,33 @@ export async function loadCity(canvas, onProgress, light) {
   const chunks = [],
     tiles = {},
     tilePhotos = {};
+  /** wide: a piece of buildings, 16 bytes a corner; else a piece of ground, 8 bytes. */
+  const chunk = (raw, c, wide, tile) => {
+    const stride = wide ? M.stride : 8,
+      vb = buffer(new Uint8Array(raw, c.v, c.nv * stride)),
+      attrs = [
+        [0, 3, gl.UNSIGNED_SHORT, true, stride, 0, vb],
+        [1, 2, gl.BYTE, true, stride, 6, vb],
+      ];
+    if (wide) attrs.push([2, 4, gl.UNSIGNED_BYTE, 'int', stride, 8, vb], [3, 2, gl.UNSIGNED_SHORT, 'int', stride, 12, vb]);
+    return {
+      wide,
+      tile,
+      n: c.ni,
+      lo: c.lo,
+      span: c.span,
+      mid: c.lo.map((v, i) => v + c.span[i] / 2),
+      radius: Math.hypot(...c.span) / 2,
+      vao: vao(attrs, new Uint16Array(raw, c.i, c.ni)),
+    };
+  };
+  const trim = []; // cornices, chimneys, roof boxes: drawn near the plane only, and not in the height map, so nobody crashes into them
   const addTile = (name, raw) => {
     const t = M.tiles[name],
       [x0, y0, size] = t.box;
     tiles[name] = { name, box: [x0, y0, 1 / size] };
     for (const kind of ['chunks', 'terrain'])
-      for (const c of t[kind]) {
-        const wide = kind === 'chunks',
-          stride = wide ? 12 : 8;
-        const vb = buffer(new Uint8Array(raw, c.v, c.nv * stride));
-        const attrs = [
-          [0, 3, gl.UNSIGNED_SHORT, true, stride, 0, vb],
-          [1, 2, gl.BYTE, true, stride, 6, vb],
-        ];
-        if (wide) attrs.push([2, 4, gl.UNSIGNED_BYTE, 'int', stride, 8, vb]);
-        chunks.push({
-          wide,
-          tile: tiles[name],
-          n: c.ni,
-          lo: c.lo,
-          span: c.span,
-          mid: c.lo.map((v, i) => v + c.span[i] / 2),
-          radius: Math.hypot(...c.span) / 2,
-          vao: vao(attrs, new Uint16Array(raw, c.i, c.ni)),
-        });
-      }
+      for (const c of t[kind]) chunks.push(chunk(raw, c, kind === 'chunks', tiles[name]));
   };
   const inTurn = async (list, lanes, job) => {
     const q = [...list];
@@ -197,6 +201,7 @@ export async function loadCity(canvas, onProgress, light) {
     bin('sprawl.bin').then((b) => (sprawlData = b)),
     bin('cars.bin').then((b) => (carData = b)),
     bin('streets.bin').then((b) => (streetData = b)),
+    ...trimFiles.map((f) => bin(f).then((b) => trim.push(...M.trim.filter((c) => c.file === f).map((c) => chunk(b, c, true))))),
     pic('sky.jpg').then((b) => {
       texture(SKY, gl.SRGB8_ALPHA8, gl.RGBA, b, gl.REPEAT);
       b.close();
@@ -605,7 +610,7 @@ export async function loadCity(canvas, onProgress, light) {
     gl.useProgram(P.depth.p);
     gl.uniformMatrix4fv(P.depth.u.uVP, false, vp);
     drawChunks(
-      chunks.filter((c) => c.wide && sees(planes, c.mid, c.radius)),
+      [...chunks, ...(map.half === NEAR_HALF ? trim : [])].filter((c) => c.wide && sees(planes, c.mid, c.radius)),
       P.depth.u,
     );
     gl.useProgram(P.treeDepth.p);
@@ -832,6 +837,11 @@ export async function loadCity(canvas, onProgress, light) {
           if (c.tile !== last) photo((last = c.tile), u);
           drawChunks([c], u);
         }
+      if (wide)
+        drawChunks(
+          trim.filter((c) => Math.hypot(...c.mid.map((v, k) => v - eye[k])) - c.radius < TRIM_FAR && sees(planes, c.mid, c.radius)),
+          u,
+        );
     }
 
     use(P.sprawl);

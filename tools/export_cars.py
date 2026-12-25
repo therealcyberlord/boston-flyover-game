@@ -54,11 +54,11 @@ for x, y, turn, long in big + [t[:4] for t in O.trucks()]:       # not where a t
 
 # ---------------- what a car must not be on: the finished buildings, water ----------------
 manifest = json.load(open(DATA + '/manifest.json'))
-soups = {}
+soups, wide = {}, manifest.get('stride', 12) // 2                    # uint16s per corner
 for t, entry in manifest['tiles'].items():
     raw = open(f'{DATA}/tiles/{t}.bin', 'rb').read()
     for c in entry['chunks']:
-        q = np.frombuffer(raw, np.uint16, c['nv'] * 6, c['v']).reshape(-1, 6)[:, :3]
+        q = np.frombuffer(raw, np.uint16, c['nv'] * wide, c['v']).reshape(-1, wide)[:, :3]
         co = np.array(c['lo']) + q / 65535 * np.array(c['span'])
         soups.setdefault(t, []).append((co, np.frombuffer(raw, np.uint16, c['ni'], c['i']).reshape(-1, 3).astype(int), None, [0]))
 built = O.occupancy(soups, 2, 1)
