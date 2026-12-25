@@ -16,6 +16,7 @@ Newest version first, in plain words. The version players have now is marked "pu
 
 - The painted lines on streets and bridges no longer jump sideways where the number of lanes changes. The Harvard Bridge showed it most.
 - Lane lines stop where two roads run together, instead of crossing each other.
+- The Frog Pond in Boston Common is one pond of clear water, not three flat light blue pieces.
 
 ## 1.2.1 (public since 25 December 2026)
 

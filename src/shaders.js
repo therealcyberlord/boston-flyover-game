@@ -128,7 +128,7 @@ export const building = {
     `
 layout(location=0) in vec3 aPos; layout(location=1) in vec2 aNor; layout(location=2) in uvec4 aFace; layout(location=3) in uvec2 aWall;
 uniform mat4 uVP; out vec3 vP; out vec3 vN; flat out vec3 fN; flat out uvec4 fA; flat out uvec2 fW;
-void main(){ vP=uLo+uSpan*aPos; vN=fN=octa(aNor); fA=aFace; fW=aWall; gl_Position=uVP*vec4(vP,1.); }`,
+void main(){ vP=uLo+uSpan*aPos; if(aFace.x==15u) vP.z+=.12; vN=fN=octa(aNor); fA=aFace; fW=aWall; gl_Position=uVP*vec4(vP,1.); }`,   // the lawn pokes a few centimetres through the Frog Pond
   fs:
     HEAD +
     COMMON +
@@ -150,6 +150,10 @@ void main(){
   vec3 alb; float rough=.8, metal=0., spec=.4, ao=1.;
   if(cls>=11){
     alb=uSolid[cls-11]; rough=uSolidGloss[cls-11].x; metal=uSolidGloss[cls-11].y;
+    if(cls==15){                                                // pools: clear shallow water with small ripples
+      alb=vec3(.026,.062,.064)*(.75+.5*n2(vP.xy*.13)); spec=.6;
+      n=normalize(vec3((waves(vP.xy,vec2(.9,.44),.5)+waves(vP.xy,vec2(-.35,.94),1.1))*.16,1.));
+    }
     if(cls>15&&cls<22) alb=mix(vec3(.044,.112,.024),alb*(.5+.9*n2(vP.xy*9.)),smoothstep(.40,.56,n2(vP.xy*2.3+7.)));   // flower beds
   } else if(cls==8){ alb=uPal[24]; metal=1.; rough=.24; }
   else {
