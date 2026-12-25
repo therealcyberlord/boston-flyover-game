@@ -229,7 +229,7 @@ function note(title, small, text, time) {
 function play(dt) {
   const on = (...codes) => codes.some((k) => keys.has(k));
   // for the first two seconds the plane turns to the first ring by itself, unless the player steers
-  const lead = target && seconds < 2 ? turnTo(plane, target.x, target.y) : 0;
+  const lead = $('rings').checked && seconds < 2 ? turnTo(plane, target.x, target.y) : 0;
   const input = {
     turn: on('KeyA', 'ArrowLeft') - on('KeyD', 'ArrowRight') || -stick.x * Math.abs(stick.x) || lead, // squared: gentle near the middle
     climb: on('KeyW', 'ArrowUp') - on('KeyS', 'ArrowDown') || stick.y * Math.abs(stick.y),
@@ -264,7 +264,7 @@ function play(dt) {
   if (noteTimer < 0) $('note').classList.remove('on');
 
   const left = ringsLeft();
-  if (left.length) seconds += dt;
+  if (rings.some((r) => !r.found)) seconds += dt; // also while the rings are off, or the way flown then would be free
   const hit = left.find((r) => Math.hypot(r.x - plane.x, r.y - plane.y, r.z - plane.z) < CATCH);
   if (!hit) return;
   hit.found = true;
@@ -403,7 +403,7 @@ function frame(now) {
   } else if (playing) play(dt);
   const left = ringsLeft().sort((a, b) => distance(a) - distance(b));
   // stays on one ring until another is much closer, so the arrow does not flip between two
-  if (!left.length || !target || (started && (target.found || distance(left[0]) < distance(target) / 3))) target = left[0];
+  if (started && left.length && (target.found || distance(left[0]) < distance(target) / 3)) target = left[0];
   const VP = city.draw({
     ...(started ? camera(dt) : menu),
     time,
@@ -416,7 +416,7 @@ function frame(now) {
   });
   document.body.classList.add('ready'); // fades the picture in
   document.body.classList.toggle('wander', !$('rings').checked);
-  if (started) hud(VP, target);
+  if (started) hud(VP, left.length ? target : null);
 }
 
 restart();
