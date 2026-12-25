@@ -56,9 +56,9 @@ const CAR_FAR = 650; // the car shader has sunk them flat by then
 export async function loadCity(canvas, onProgress, light) {
   const MAP = light ? 2048 : 4096;
   const gl = canvas.getContext('webgl2', { antialias: true, alpha: false, powerPreference: 'high-performance' });
-  const provoking = gl?.getExtension('WEBGL_provoking_vertex');
-  if (!provoking) throw new Error('This browser cannot draw the city. Please try a current Chrome, Edge, Firefox or Safari.');
-  provoking.provokingVertexWEBGL(provoking.FIRST_VERTEX_CONVENTION_WEBGL); // face values sit on the first corner
+  if (!gl) throw new Error('This browser cannot draw the city. Please try a current Chrome, Edge, Firefox or Safari.');
+  const provoking = gl.getExtension('WEBGL_provoking_vertex'); // many phones have none: chunk() turns the triangles instead
+  provoking?.provokingVertexWEBGL(provoking.FIRST_VERTEX_CONVENTION_WEBGL); // face values sit on the first corner
   const aniso = gl.getExtension('EXT_texture_filter_anisotropic');
 
   // ---------- small helpers ----------
@@ -159,6 +159,8 @@ export async function loadCity(canvas, onProgress, light) {
         [0, 3, gl.UNSIGNED_SHORT, true, stride, 0, vb],
         [1, 2, gl.BYTE, true, stride, 6, vb],
       ];
+    let index = new Uint16Array(raw, c.i, c.ni);
+    if (wide && !provoking) index = index.map((_, i, a) => a[i - (i % 3) + ((i + 1) % 3)]); // first corner last, where WebGL looks by default
     if (wide) attrs.push([2, 4, gl.UNSIGNED_BYTE, 'int', stride, 8, vb], [3, 2, gl.UNSIGNED_SHORT, 'int', stride, 12, vb]);
     return {
       wide,
@@ -168,7 +170,7 @@ export async function loadCity(canvas, onProgress, light) {
       span: c.span,
       mid: c.lo.map((v, i) => v + c.span[i] / 2),
       radius: Math.hypot(...c.span) / 2,
-      vao: vao(attrs, new Uint16Array(raw, c.i, c.ni)),
+      vao: vao(attrs, index),
     };
   };
   const trim = []; // cornices, chimneys, roof boxes: drawn near the plane only, and not in the height map, so nobody crashes into them

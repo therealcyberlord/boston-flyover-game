@@ -2,6 +2,12 @@
 
 Newest version first, in plain words. The version players have now is marked "public".
 
+## Next (not public yet)
+
+**Fixed**
+
+- The game starts on Android phones and tablets, Chromebooks and most Linux computers. Until now it told almost all of them that their browser cannot draw the city.
+
 ## 1.2 (public since 25 December 2026)
 
 **Better**
