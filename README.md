@@ -72,6 +72,7 @@ flowchart TD
 - **Extra detail only outside the ring area.** Docks, tanks, trains and boats fill the outer areas. Between the rings only cars were added, which a plane cannot hit. Buildings and crash heights there stay as they were, so old race times still count.
 - **Cars are read from the aerial photos.** A small network learned what a car looks like from 350 cars marked by hand. They are drawn only near the plane and sink into the photo, which shows them too, farther away.
 - **Streets drawn from map lines, not from the photo.** The photo has its own shadows, burnt in nearly black. So the game draws the streets from above into a small picture that follows the plane, and the ground looks up road, sidewalk and paint there. That costs a few texture reads and no extra 3D shapes.
+- **Trees are mostly solid.** Each crown is a round body with leaves painted on, and only its ragged edge is see-through. Many see-through layers looked a little better close up but cost two to three times as much to draw.
 - **Sound effects made in code.** No files or licences to manage, and engine, wind and water follow your flying.
 - **Flight has no drawing or browser code.** It can be tested alone. The tests cover only what would really hurt if it broke: steering, crashes and skimming the ground.
 

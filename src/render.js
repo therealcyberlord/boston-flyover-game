@@ -1,6 +1,6 @@
 // Loads the exported city and draws it with plain WebGL2.
 import * as S from './shaders.js';
-import { mul, perspective, ortho, look, pose, frustum, sees, norm, dot } from './math.js';
+import { mul, perspective, ortho, look, pose, frustum, sees, norm, dot, cross } from './math.js';
 import { seaplane, propeller, ring, car } from './models.js';
 import { foamStrip, sprayPoints } from './wake.js';
 
@@ -34,7 +34,8 @@ const PHOTO = 0,
   FAR = 5,
   STREETS = 6,
   STREETS_FAR = 7,
-  ASPHALT = 8; // texture slots
+  ASPHALT = 8,
+  LEAVES = 9; // texture slots
 const NEAR_HALF = 700,
   FAR_HALF = 5400;
 const CITY = { x0: -3810, y0: -3810, w: 9144, h: 7620 };
@@ -42,9 +43,9 @@ const STREET_HALF = 240, // metres: half the side of the sharp street map that f
   STREET_AHEAD = 140;
 const WET_W = 1536,
   WET_H = 1280;
-const TREE_NEAR = 260,
-  TREE_MID = 950, // metres: full trees, then light ones, then blobs
-  TREE_FAR = 2200; // from here on half of the blobs is enough
+const TREE_NEAR = 180,
+  TREE_MID = 600, // metres: a ragged edge of sprigs, then fewer and larger ones, then only the round body
+  TREE_FAR = 2200; // from here on half of the trees is enough
 const CAR_FAR = 650; // the car shader has sunk them flat by then
 
 /**
@@ -223,6 +224,28 @@ export async function loadCity(canvas, onProgress, light) {
     gl.activeTexture(gl.TEXTURE0 + slot);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
   }
+  let seed = 7;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647; // the same trees on every visit
+  {
+    // one sprig of leaves: red is how bright a leaf is, green how it is tilted, blue is where there is a leaf at all
+    const g = new OffscreenCanvas(512, 512).getContext('2d');
+    g.fillStyle = 'rgb(128,128,0)';
+    g.fillRect(0, 0, 512, 512);
+    for (let i = 0; i < 300; i++) {
+      const a = rnd() * 6.2832,
+        far = 222 * Math.sqrt(rnd()),
+        turn = a + (rnd() - 0.5) * 2.6, // most point outwards
+        size = 14 + rnd() * 16;
+      g.setTransform(Math.cos(turn), Math.sin(turn), -Math.sin(turn), Math.cos(turn), 256 + Math.cos(a) * far, 256 + Math.sin(a) * far);
+      g.fillStyle = `rgb(${45 + 165 * rnd()},${20 + 215 * rnd()},255)`;
+      g.beginPath();
+      g.moveTo(-size, 0);
+      g.quadraticCurveTo(0, -size * 0.8, size, 0);
+      g.quadraticCurveTo(0, size * 0.8, -size, 0);
+      g.fill();
+    }
+    texture(LEAVES, gl.RGBA8, gl.RGBA, g.canvas);
+  }
 
   // ---------- flat layers, filler city, trees, plane ----------
   const F32 = gl.FLOAT,
@@ -295,7 +318,8 @@ export async function loadCity(canvas, onProgress, light) {
 
   const T = M.trees,
     model = (i) => treeModels.subarray(T.models[i][0] * 7, (T.models[i][0] + T.models[i][1]) * 7);
-  const CLUMP = 60 * 7; // one leaf clump: 20 triangles
+  const CLUMP = 60 * 7, // one leaf clump: 20 triangles
+    SPRIGS = 5;
   const parts = (m) => {
     const bark = [],
       leaf = [];
@@ -307,19 +331,8 @@ export async function loadCity(canvas, onProgress, light) {
     for (let i = 0; i < v.length; i += 7) for (let k = 0; k < 3; k++) c[k] += (v[i + k] * 7) / v.length;
     return c;
   };
-  const lighter = (m) => {
-    // keep every 5th clump, blown up to fill the gaps
-    const { bark, leaf } = parts(m),
-      out = [...bark];
-    for (let i = 0; i < leaf.length; i += CLUMP * 5) {
-      const c = leaf.slice(i, i + CLUMP),
-        o = centre(c);
-      for (let j = 0; j < c.length; j += 7) out.push(...[0, 1, 2].map((k) => o[k] + (c[j + k] - o[k]) * 1.75), ...c.slice(j + 3, j + 7));
-    }
-    return new Float32Array(out);
-  };
-  const blob = (m) => {
-    // one clump stretched over the whole crown
+  /** A round body with leaves painted on: most of the crown, because see-through sprigs in many layers are slow to draw. Also the whole tree in the far shadow map. */
+  const blob = (m, size, shade) => {
     const { leaf } = parts(m),
       c = leaf.slice(0, CLUMP),
       o = centre(c),
@@ -327,7 +340,57 @@ export async function loadCity(canvas, onProgress, light) {
       out = [];
     for (let j = 0; j < c.length; j += 7) {
       const d = norm([0, 1, 2].map((k) => c[j + k] - o[k]));
-      out.push(at[0] + d[0] * 4.6, at[1] + d[1] * 4.6, at[2] + d[2] * 3.9, ...d, 0);
+      out.push(at[0] + d[0] * 4.6 * size, at[1] + d[1] * 4.6 * size, at[2] + d[2] * 3.9 * size, ...d.map((v) => v * shade), c[6], -1, -1);
+    }
+    return out;
+  };
+  /** Branches from the top of the trunk to every 5th clump: three-sided, thin at the end. */
+  const branches = ({ bark, leaf }) => {
+    const out = [],
+      top = Math.max(...bark.filter((_, i) => i % 7 === 2)) * 0.8;
+    for (let i = 0; i < leaf.length; i += CLUMP * 5) {
+      const end = centre(leaf.slice(i, i + CLUMP)),
+        corner = (k, tip) => {
+          const d = [Math.cos(k * 2.0944), Math.sin(k * 2.0944), 0];
+          return [...d.map((v, j) => (tip ? end[j] : [0, 0, top][j]) + v * (tip ? 0.04 : 0.15)), ...d, 1, -1, -1];
+        };
+      for (let k = 0; k < 3; k++) for (const [e, tip] of [[k, 0], [k + 1, 0], [k + 1, 1], [k, 0], [k + 1, 1], [k, 1]]) out.push(...corner(e, tip));
+    }
+    return out;
+  };
+  /**
+   * The same tree with flat sprigs of leaves in place of each solid clump. A corner is 9 numbers: place, normal, kind, spot in the leaf picture.
+   * Normals point away from the crown, so the light sees one round tree and not the flat cards; a short normal means deep in the shade.
+   */
+  const leafy = (m, every, grow) => {
+    const { bark, leaf } = parts(m),
+      at = centre(leaf),
+      willow = leaf[6] === 2,
+      out = blob(m, 0.78, 0.62);
+    for (let i = 0; i < bark.length; i += 7) out.push(...bark.slice(i, i + 7), -1, -1);
+    if (every < 10) out.push(...branches({ bark, leaf }));
+    seed = 7;
+    for (let i = 0, n = 0; i < leaf.length; i += CLUMP) {
+      const o = centre(leaf.slice(i, i + CLUMP)),
+        size = Math.hypot(...[0, 1, 2].map((k) => leaf[i + k] - o[k]));
+      for (let j = 0; j < SPRIGS; j++) {
+        const any = () => norm([rnd() - 0.5, rnd() - 0.5, rnd() - 0.5]),
+          d = any(),
+          tilt = any(),
+          turn = willow ? [0, 0, 1] : any();
+        if (dot(d, norm(o.map((v, k) => v - at[k]))) < -0.4 || n++ % every) continue; // a sprig that faces inwards is never seen
+        const face = norm(d.map((v, k) => v + tilt[k] * 0.7)),
+          side = norm(cross(face, turn)),
+          up = cross(side, face),
+          half = size * 0.95 * grow;
+        const corner = (a, b) => {
+          const q = o.map((v, k) => v + d[k] * size * 0.7 + (side[k] * a + up[k] * b * (willow ? 1.4 : 1)) * half),
+            away = [(q[0] - at[0]) / 4.8, (q[1] - at[1]) / 4.8, (q[2] - at[2]) / 4.2],
+            shade = Math.min(1, Math.max(0.3, Math.hypot(...away) * 1.15 - 0.1 + away[2] * 0.25));
+          out.push(...q, ...norm(away.map((v, k) => v + d[k] * 0.8)).map((v) => v * shade), leaf[6], a / 2 + 0.5, b / 2 + 0.5);
+        };
+        for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]]) corner(a, b);
+      }
     }
     return new Float32Array(out);
   };
@@ -335,26 +398,26 @@ export async function loadCity(canvas, onProgress, light) {
     const mb = buffer(verts),
       ib = data ? buffer(data) : gl.createBuffer();
     return {
-      verts: verts.length / 7,
+      verts: verts.length / 9,
       ib,
       n: count,
       list: data ? null : new Float32Array(T.count * 6),
       vao: vao([
-        [0, 3, F32, false, 28, 0, mb],
-        [1, 4, F32, false, 28, 12, mb],
+        [0, 3, F32, false, 36, 0, mb],
+        [1, 4, F32, false, 36, 12, mb],
+        [4, 2, F32, false, 36, 28, mb],
         [2, 4, F32, false, 24, 0, ib, 1],
         [3, 2, F32, false, 24, 16, ib, 1],
       ]),
     };
   };
-  const crown = blob(model(0));
-  const nearTrees = [0, 1, 2, 3].map((i) => treeKind(model(i))),
-    midTrees = [0, 1, 2, 3].map((i) => treeKind(lighter(model(i)))),
-    farTrees = treeKind(crown);
-  const allTrees = treeKind(crown, treeData.subarray(0, T.count * 6), T.count);
+  const nearTrees = [0, 1, 2, 3].map((i) => treeKind(leafy(model(i), 4, 1.5))),
+    midTrees = [0, 1, 2, 3].map((i) => treeKind(leafy(model(i), 16, 2.2))),
+    farTrees = treeKind(new Float32Array(blob(model(0), 1, 0.9)));
+  const allTrees = treeKind(new Float32Array(blob(model(0), 1, 1)), treeData.subarray(0, T.count * 6), T.count);
   const willows = T.willows.map((n, i) => {
     const at = T.count + (i ? T.willows[0] : 0);
-    return treeKind(model(4 + i), treeData.subarray(at * 6, (at + n) * 6), n);
+    return treeKind(leafy(model(4 + i), 3, 1.4), treeData.subarray(at * 6, (at + n) * 6), n);
   });
   const push = (kind, start, n) => {
     kind.list.set(treeData.subarray(start * 6, (start + n) * 6), kind.n * 6);
@@ -436,6 +499,11 @@ export async function loadCity(canvas, onProgress, light) {
     gl.useProgram(p.p);
     gl.uniform1i(p.u.uPhoto, PHOTO);
     gl.uniform4fv(p.u.uWetBox, wetBox);
+  }
+
+  for (const p of [P.tree, P.treeDepth]) {
+    gl.useProgram(p.p);
+    gl.uniform1i(p.u.uLeaves, LEAVES);
   }
 
   gl.useProgram(P.ground.p);
@@ -779,9 +847,11 @@ export async function loadCity(canvas, onProgress, light) {
 
     const moving = [...nearTrees, ...midTrees, farTrees];
     for (const k of moving) k.n = 0;
-    for (const [start, n, mid, rad] of T.groups) {
-      if (!sees(planes, mid, rad)) continue;
-      const d = Math.hypot(mid[0] - eye[0], mid[1] - eye[1], mid[2] - eye[2]) - rad;
+    const woods = T.groups
+      .filter(([, , mid, rad]) => sees(planes, mid, rad))
+      .map(([start, n, mid, rad]) => [Math.hypot(...mid.map((v, k) => v - eye[k])) - rad, start, n])
+      .sort((a, b) => a[0] - b[0]); // nearest first, as with the walls: leaves hide more leaves
+    for (const [d, start, n] of woods) {
       if (d > TREE_MID) push(farTrees, start, d > TREE_FAR ? n[0] + n[1] : n[0] + n[1] + n[2] + n[3]);
       else {
         const set = d < TREE_NEAR ? nearTrees : midTrees;
@@ -794,8 +864,10 @@ export async function loadCity(canvas, onProgress, light) {
     }
     sendTrees(moving);
     use(P.tree);
+    gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE); // soft leaf edges without sorting
     drawTrees(moving);
     drawTrees(willows);
+    gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
 
     gl.enable(gl.POLYGON_OFFSET_FILL);
     gl.polygonOffset(-1, -6);

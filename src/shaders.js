@@ -320,30 +320,38 @@ void main(){
 };
 
 const TREE_VS = `
-layout(location=0) in vec3 aPos; layout(location=1) in vec4 aNor; layout(location=2) in vec4 aAt; layout(location=3) in vec2 aRot;
-uniform mat4 uVP;
-vec3 spin(vec3 p){ float c=cos(aRot.x), s=sin(aRot.x); return vec3(c*p.x-s*p.y,s*p.x+c*p.y,p.z); }`;
+layout(location=0) in vec3 aPos; layout(location=1) in vec4 aNor; layout(location=2) in vec4 aAt; layout(location=3) in vec2 aRot; layout(location=4) in vec2 aLeaf;
+uniform mat4 uVP; out vec2 vLeaf;
+vec3 spin(vec3 p){ float c=cos(aRot.x), s=sin(aRot.x); return vec3(c*p.x-s*p.y,s*p.x+c*p.y,p.z*(.88+.24*fract(aRot.y*7.3))); }`; // some trees are taller than others
 export const tree = {
   vs:
     HEAD +
     TREE_VS +
     `
 out vec3 vP; out vec3 vN; out vec3 vL; flat out vec2 fK;
-void main(){ vL=aPos; vP=aAt.xyz+spin(aPos)*aAt.w; vN=spin(aNor.xyz); fK=vec2(aNor.w,aRot.y); gl_Position=uVP*vec4(vP,1.); }`,
+void main(){ vL=aPos; vLeaf=aLeaf; vP=aAt.xyz+spin(aPos)*aAt.w; vN=spin(aNor.xyz); fK=vec2(aNor.w,aRot.y); gl_Position=uVP*vec4(vP,1.); }`,
   fs:
     HEAD +
     COMMON +
     `
-in vec3 vP; in vec3 vN; in vec3 vL; flat in vec2 fK;
+in vec3 vP; in vec3 vN; in vec3 vL; in vec2 vLeaf; flat in vec2 fK; uniform sampler2D uLeaves;
 void main(){
-  vec3 n=normalize(vN), v=normalize(uCam-vP); float r=fK.y, clump=n2(vL.xy*1.3+vL.z*vec2(.9,1.7)+r*90.);
+  vec3 v=normalize(uCam-vP), m=abs(cross(dFdx(vL),dFdy(vL))); bool leaf=vLeaf.x>-.5;     // not >0: on the rim of a triangle it can fall just below
+  // the solid body has the same leaves painted on, from its flattest side: the full middle of the picture, mirrored over and over
+  vec2 q=m.z>max(m.x,m.y)?vL.xy:m.x>m.y?vL.yz:vL.xz; vec4 t=texture(uLeaves,leaf?vLeaf:.22+.56*abs(fract(q*.19)*2.-1.)); float a=1., w=fwidth(t.b);
+  if(leaf){
+    a=clamp((t.b-.42)/clamp(w,.02,.8)+.5,0.,1.);
+    a*=smoothstep(.12,.4,abs(dot(normalize(cross(dFdx(vP),dFdy(vP))),v))); if(!(a>=.1)) discard;  // seen from its edge a sprig would be a streak
+  } else t.r*=mix(.2,1.15,t.b);
+  float depth=min(length(vN),1.), r=fK.y, clump=n2(vL.xy*1.3+vL.z*vec2(.9,1.7)+r*90.);
+  vec3 n=normalize(normalize(vN)+(t.g-.5)*vec3(1.1,-.8,.5));
   vec3 c=r<.45?mix(vec3(.037,.091,.023),vec3(.070,.168,.032),r/.45):r<.8?mix(vec3(.070,.168,.032),vec3(.105,.156,.030),(r-.45)/.35):mix(vec3(.105,.156,.030),vec3(.159,.262,.045),(r-.8)/.2);
   if(fK.x>1.5) c=mix(vec3(.147,.254,.036),vec3(.36,.456,.102),r);
-  c*=clump+.6; if(fK.x>.5&&fK.x<1.5) c=vec3(.042,.031,.021);
-  float ao=mix(.45,1.,smoothstep(3.,11.,vL.z)), nl=dot(n,uSun);
-  float sh=shadow(vP,n*1.5);
-  vec3 col=c*(SUNC*sh*(max(nl,0.)*.85+.16*max(-dot(v,uSun),0.)+.05)+mix(vec3(.10,.105,.085),vec3(.20,.235,.27),n.z*.5+.5)*ao);
-  finish(col,vP);
+  bool bark=fK.x>.5&&fK.x<1.5; c*=(clump*.7+.75)*(.35+1.3*t.r);
+  if(bark) c=vec3(.105,.084,.064)*(.5+n2(vec2(atan(vN.y,vN.x)*9.,vL.z*1.5)));
+  float nl=dot(n,uSun), sh=shadow(vP,n*1.5), thru=bark?0.:pow(max(-dot(v,uSun),0.),2.)*depth;    // leaves let the sun through when you look towards it
+  vec3 col=c*(SUNC*sh*((max(nl*.8+.2,0.)*.95+.05)*depth+thru*vec3(.55,.6,.2))+mix(vec3(.10,.105,.085),vec3(.20,.235,.27),n.z*.5+.5)*depth*depth);
+  finish(col,vP); o.a=a;
 }`,
 };
 
@@ -472,7 +480,10 @@ export const depth = {
   vs: HEAD + DECODE + `layout(location=0) in vec3 aPos; uniform mat4 uVP; void main(){ gl_Position=uVP*vec4(uLo+uSpan*aPos,1.); }`,
   fs: NOTHING,
 };
-export const treeDepth = { vs: HEAD + TREE_VS + 'void main(){ gl_Position=uVP*vec4(aAt.xyz+spin(aPos)*aAt.w,1.); }', fs: NOTHING };
+export const treeDepth = {
+  vs: HEAD + TREE_VS + 'void main(){ vLeaf=aLeaf; gl_Position=uVP*vec4(aAt.xyz+spin(aPos)*aAt.w,1.); }',
+  fs: HEAD + 'in vec2 vLeaf; uniform sampler2D uLeaves; void main(){ if(vLeaf.x>-.5&&texture(uLeaves,vLeaf).b<.45) discard; }',
+};
 // draws the city from straight above and writes heights instead of colours: (z + 10 m) x 64 in two bytes
 export const heights = {
   vs:
