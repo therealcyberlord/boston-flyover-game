@@ -2,6 +2,13 @@
 
 Newest version first, in plain words. The version players have now is marked "public".
 
+## Next (not public yet)
+
+**Fixed**
+
+- The painted lines on streets and bridges no longer jump sideways where the number of lanes changes. The Harvard Bridge showed it most.
+- Lane lines stop where two roads run together, instead of crossing each other.
+
 ## 1.2.1 (public since 25 December 2026)
 
 **Fixed**
