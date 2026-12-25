@@ -14,6 +14,7 @@ Newest version first, in plain words. The version players have now is marked "pu
 - Trees have leaves, branches and ragged crowns instead of flat facets.
 - Water moves: the Charles drifts toward the harbor, wind waves and gusts cross it, and foam laps at the banks.
 - Lawns are green, not pale mint.
+- The first screen flies lower, over the Common.
 - Boston Common has its monuments: the Soldiers and Sailors Monument, The Embrace, the Boston Massacre Monument, the Shaw Memorial, Brewer Fountain and a real bandstand. The Public Garden has the Ether Monument.
 - Glass towers have roof edges and roof equipment.
 - Roofs, lots and plazas are clean paving. The aerial photos had left black, turquoise and green stains on them.

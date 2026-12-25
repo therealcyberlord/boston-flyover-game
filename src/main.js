@@ -61,15 +61,15 @@ function roofNear(x, y) {
   for (let i = -36; i <= 36; i += 4) for (let j = -36; j <= 36; j += 4) top = Math.max(top, city.heightAt(x + i, y + j));
   return top;
 }
-/** The first screen: circle the State House, with the plane placed in the camera's own frame. t: seconds, arrive: 0..1 of the fly-in. */
+/** The first screen: swing around the State House, low over the Common, with the plane placed in the camera's own frame. t: seconds, arrive: 0..1 of the fly-in. */
 function menuPose(t, arrive = 1) {
   const { clientWidth: w, clientHeight: h } = $('view'),
     tall = w < h,
-    a = 4.2 - t * 0.03,
+    a = 4.05 + 0.15 * Math.cos(t * 0.1), // a slow swing that keeps the Common in view
     aim = a + Math.PI + (tall ? 0.22 : 0.42), // a little left of the State House, so the city sits beside the text
     cos = Math.cos(aim),
     sin = Math.sin(aim),
-    eye = [147 + Math.cos(a) * 900, 148 + Math.sin(a) * 900, 330],
+    eye = [147 + Math.cos(a) * 640, 148 + Math.sin(a) * 640, 150],
     n = Math.hypot(1, 0.27),
     d = tall ? 52 : 40, // metres ahead of the camera
     rest = tall ? 0.22 : 0.3,
