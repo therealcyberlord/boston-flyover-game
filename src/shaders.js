@@ -106,9 +106,9 @@ vec3 shore(vec3 p,vec3 r){                                   // the lights of th
   for(int i=0;i<7;i++){
     vec2 q=onMap(p.xy+d*t), e=abs(q-.5); if(max(e.x,e.y)>.5) break;
     float h=t*rise; vec2 s=textureLod(uLamps,q,max(log2(t*.035),0.)).rg; float wall=smoothstep(h-6.,h+14.,s.g*255.-4.);
-    c+=left*(LAMP*s.r*s.r*exp(-h/16.)*1.5+vec3(1.,.62,.30)*wall*.3); left*=1.-wall; t*=1.8;
+    c+=left*(LAMP*s.r*s.r*exp(-h/16.)*1.1+vec3(1.,.62,.30)*wall*.22); left*=1.-wall; t*=1.8;
   }
-  return c;
+  float lane=n2(vec2(atan(d.y,d.x)*110.,p.x*.004)); return c*(.12+1.9*smoothstep(.48,.80,lane));   // single lights, so single streaks with dark water between
 }
 vec3 water(vec3 p,vec3 v,vec2 wq){                           // wq: where p is on the wet map
   float sh=shadow(p,vec3(0,0,1));
