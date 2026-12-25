@@ -2,6 +2,7 @@
 import * as S from './shaders.js';
 import { mul, perspective, ortho, look, pose, frustum, sees, norm, dot, cross } from './math.js';
 import { seaplane, propeller, ring, car } from './models.js';
+import { newTraffic, dress } from './traffic.js';
 import { foamStrip, sprayPoints } from './wake.js';
 
 const lin = (h) =>
@@ -189,7 +190,7 @@ export async function loadCity(canvas, onProgress, light) {
       }),
     );
   };
-  let flat, wetPixels, treeData, treeModels, sprawlData, carData, streetData;
+  let flat, wetPixels, treeData, treeModels, sprawlData, carData, streetData, trafficData;
   await Promise.all([
     inTurn(names, 4, async (n) => addTile(n, await bin(`tiles/${n}.bin`))),
     inTurn(names, 3, async (n) => {
@@ -201,8 +202,9 @@ export async function loadCity(canvas, onProgress, light) {
     bin('trees.bin').then((b) => (treeData = new Float32Array(b))),
     bin('treemodels.bin').then((b) => (treeModels = new Float32Array(b))),
     bin('sprawl.bin').then((b) => (sprawlData = b)),
-    bin('cars.bin').then((b) => (carData = b)),
+    bin('cars.bin').then((b) => dress((carData = b))),
     bin('streets.bin').then((b) => (streetData = b)),
+    bin('traffic.bin').then((b) => (trafficData = b)),
     ...trimFiles.map((f) => bin(f).then((b) => trim.push(...M.trim.filter((c) => c.file === f).map((c) => chunk(b, c, true))))),
     pic('sky.jpg').then((b) => {
       texture(SKY, gl.SRGB8_ALPHA8, gl.RGBA, b, gl.REPEAT);
@@ -290,11 +292,11 @@ export async function loadCity(canvas, onProgress, light) {
   ]);
 
   // parked cars come sorted by 190.5 m map cell (1270 position steps): one group and one vertex array per cell
-  const carGroups = [];
+  const carGroups = [],
+    carMesh = buffer(car());
   {
     const q = new Uint16Array(carData),
       cell = (i) => `${(q[i * 6] / 1270) | 0} ${(q[i * 6 + 1] / 1270) | 0}`,
-      mesh = buffer(car()),
       list = buffer(carData);
     for (let start = 0, i = 1; i <= q.length / 6; i++) {
       if (i < q.length / 6 && cell(i) === cell(start)) continue;
@@ -311,9 +313,9 @@ export async function loadCity(canvas, onProgress, light) {
         mid: lo.map((v, k) => (v + hi[k]) / 2),
         radius: Math.hypot(...lo.map((v, k) => hi[k] - v)) / 2 + 3,
         vao: vao([
-          [0, 3, F32, false, 28, 0, mesh],
-          [1, 3, F32, false, 28, 12, mesh],
-          [2, 1, F32, false, 28, 24, mesh],
+          [0, 3, F32, false, 28, 0, carMesh],
+          [1, 3, F32, false, 28, 12, carMesh],
+          [2, 1, F32, false, 28, 24, carMesh],
           [3, 3, gl.UNSIGNED_SHORT, false, 12, at, list, 1],
           [4, 4, gl.UNSIGNED_BYTE, false, 12, at + 6, list, 1],
           [5, 1, gl.UNSIGNED_BYTE, false, 12, at + 10, list, 1],
@@ -755,6 +757,26 @@ export async function loadCity(canvas, onProgress, light) {
   };
 
   // ---------- one frame ----------
+  /** Is this spot inside the detailed city? */
+  const isBuilt = (x, y) =>
+    names.some((n) => {
+      const [x0, y0, size] = M.tiles[n].box;
+      return x >= x0 && x < x0 + size && y >= y0 && y < y0 + size;
+    });
+  const isWater = (x, y) =>
+    isBuilt(x, y) && wetPixels[(Math.floor(((y - CITY.y0) / CITY.h) * WET_H) * WET_W + Math.floor(((x - CITY.x0) / CITY.w) * WET_W)) * 4] > 127;
+
+  const traffic = newTraffic(trafficData, heightAt, isWater, light ? 0.6 : 1),
+    trafficB = gl.createBuffer(),
+    trafficVao = vao([
+      [0, 3, F32, false, 28, 0, carMesh],
+      [1, 3, F32, false, 28, 12, carMesh],
+      [2, 1, F32, false, 28, 24, carMesh],
+      [3, 3, F32, false, 32, 0, trafficB, 1],
+      [4, 4, F32, false, 32, 12, trafficB, 1],
+      [5, 1, F32, false, 32, 28, trafficB, 1],
+    ]);
+
   /** view: { eye, dir, roll, fov, time, scale (share of full sharpness), plane or null, inside, wake, rings: [{ x, y, z, near }] } */
   function draw(view) {
     const dpr = Math.min(devicePixelRatio, 2) * view.scale,
@@ -851,10 +873,19 @@ export async function loadCity(canvas, onProgress, light) {
     gl.drawArraysInstanced(gl.TRIANGLES, 0, 30, M.sprawl);
 
     const parked = carGroups.filter((c) => Math.hypot(...c.mid.map((v, k) => v - eye[k])) - c.radius < CAR_FAR && sees(planes, c.mid, c.radius));
-    if (parked.length) use(P.car);
+    use(P.car);
     for (const c of parked) {
       gl.bindVertexArray(c.vao);
       gl.drawArraysInstanced(gl.TRIANGLES, 0, 60, c.n);
+    }
+
+    const within = (far) => (mid, r) => Math.hypot(mid[0] - eye[0], mid[1] - eye[1], mid[2] - eye[2]) - r < far && sees(planes, mid, r),
+      driving = traffic(within(CAR_FAR), view.time);
+    if (driving.length) {
+      gl.bindVertexArray(trafficVao);
+      gl.bindBuffer(gl.ARRAY_BUFFER, trafficB);
+      gl.bufferData(gl.ARRAY_BUFFER, driving, gl.STREAM_DRAW);
+      gl.drawArraysInstanced(gl.TRIANGLES, 0, 60, driving.length / 8);
     }
 
     const moving = [...nearTrees, ...midTrees, farTrees];
@@ -944,13 +975,5 @@ export async function loadCity(canvas, onProgress, light) {
     gl.depthMask(true);
     return VP;
   }
-  /** Is this spot inside the detailed city? */
-  const isBuilt = (x, y) =>
-    names.some((n) => {
-      const [x0, y0, size] = M.tiles[n].box;
-      return x >= x0 && x < x0 + size && y >= y0 && y < y0 + size;
-    });
-  const isWater = (x, y) =>
-    isBuilt(x, y) && wetPixels[(Math.floor(((y - CITY.y0) / CITY.h) * WET_H) * WET_W + Math.floor(((x - CITY.x0) / CITY.w) * WET_W)) * 4] > 127;
   return { draw, heightAt, isBuilt, isWater };
 }

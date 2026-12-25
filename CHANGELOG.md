@@ -6,6 +6,9 @@ Newest version first, in plain words. The version players have now is marked "pu
 
 **New**
 
+- Cars drive through the city: in lanes, on the right, the right way down one-way streets, faster on highways and slower in bends. They queue at red lights, take turns at junctions and brake and pull away gently. Cars that stood still in the middle of the road are gone.
+- Cars are sedans, hatchbacks, SUVs, pickups and vans, in about the shares seen on American roads, with a few box trucks among the moving ones.
+- Cars, parked ones too, have the colors that cars in the US really have: four in five are white, black, gray or silver.
 - The two narrow islands off the Hatch Shell have trees instead of being bare green strips.
 
 **Better**

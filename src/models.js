@@ -33,7 +33,10 @@ function loft(out, axis, sections, color, n = 14) {
     }
 }
 
-/** A parked car in a unit box, length along x. Each vertex is position, normal, 1 for paint or 0 for glass (7 numbers). */
+/**
+ * A car in a unit box, length along x. Each vertex is position, normal, 1 for paint or 0 for glass (7 numbers).
+ * The cabin has x -1 (rear) or 1 (front) and z 2 (foot) or 3 (roof): the car shader puts it where it belongs on each type of car.
+ */
 export function car() {
   const o = [];
   // a box with slanted ends and no floor: from the rectangle [x0, x1, half width, z] a up to b
@@ -51,8 +54,8 @@ export function car() {
     for (let i = 0; i < 4; i++) face([low[i], low[(i + 1) % 4], high[(i + 1) % 4], high[i]], sides);
     face(high, 1);
   };
-  block([-0.5, 0.5, 0.5, 0], [-0.49, 0.49, 0.49, 0.58], 1); // body
-  block([-0.34, 0.23, 0.47, 0.58], [-0.24, 0.07, 0.4, 1], 0); // cabin
+  block([-0.5, 0.5, 0.5, 0], [-0.49, 0.49, 0.49, 1], 1); // body
+  block([-1, 1, 0.47, 2], [-1, 1, 0.4, 3], 0); // cabin
   return new Float32Array(o);
 }
 

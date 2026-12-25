@@ -403,29 +403,39 @@ void main(){
 }`,
 };
 
-// parked cars: one mesh, placed by the 12-byte records of cars.bin
+// cars: one mesh, placed by records like those of cars.bin and bent into the types of traffic.js: sedan, hatchback, SUV, pickup, van, box truck
 export const car = {
   vs:
     HEAD +
     `
 layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNor; layout(location=2) in float aPaint;
-layout(location=3) in vec3 aAt; layout(location=4) in vec4 aLook; layout(location=5) in float aVan;
-uniform mat4 uVP; uniform vec3 uCam; out vec3 vP; out vec3 vN; out float vZ; flat out vec4 fC;
+layout(location=3) in vec3 aAt; layout(location=4) in vec4 aLook; layout(location=5) in float aType;
+uniform mat4 uVP; uniform vec3 uCam; out vec3 vP; out vec3 vN; out vec3 vL; flat out vec4 fC; flat out int fT;
+const vec4 SIZE[6]=vec4[6](vec4(4.7,1.82,1.45,.6),vec4(4.2,1.78,1.5,.58),vec4(4.7,1.9,1.75,.6),vec4(5.6,1.98,1.85,.6),vec4(5.1,1.98,1.95,.54),vec4(7.2,2.3,3.2,.62)); // length, width, height, how high the body reaches
+const vec4 CABIN[6]=vec4[6](vec4(-.37,.23,-.23,.06),vec4(-.49,.23,-.41,.06),vec4(-.49,.23,-.45,.1),vec4(-.09,.27,-.06,.14),vec4(-.49,.35,-.47,.2),vec4(-.5,.2,-.5,.2)); // from, to at its foot, then at the roof
 void main(){
-  vec3 at=vec3(aAt.xy*.15-3810.,aAt.z*.01-10.), size=mix(vec3(4.5,1.8,1.45),vec3(4.8,1.9,1.8),aVan), p=aPos*size;
+  int t=int(aType+.5); vec4 s=SIZE[t], c=CABIN[t]; vec3 size=s.xyz, q=aPos, n=aNor/size;
+  if(aPos.z>1.5){
+    bool roof=aPos.z>2.5; vec2 e=roof?c.zw:c.xy; q.x=aPos.x>0.?e.y:e.x; q.z=roof?1.:s.w; if(t==5) q.y=sign(q.y)*.5;
+    float run=(aPos.x>0.?c.y-c.w:c.z-c.x)*size.x;
+    n=aNor.z>.99?vec3(0,0,1):abs(aNor.x)>.5?vec3(sign(aNor.x)*(1.-s.w)*size.z,0,run):vec3(0,sign(aNor.y),t==5?0.:.2);
+  } else q.z*=s.w;
+  vec3 at=vec3(aAt.xy*.15-3810.,aAt.z*.01-10.), p=q*size;
   float k=1.-smoothstep(430.,640.,distance(uCam,at)), a=aLook.x*3.14159265/256.;    // far cars sink into the photo, which shows them too
   mat2 m=mat2(cos(a),sin(a),-sin(a),cos(a));
-  vP=at+vec3(m*p.xy,p.z*k); vN=vec3(m*(aNor.xy/size.xy)*k,aNor.z/size.z); vZ=p.z; fC=vec4(pow(aLook.yzw/255.,vec3(2.2)),aPaint);
+  vP=at+vec3(m*p.xy,p.z*k); vN=vec3(m*n.xy*k,n.z); vL=vec3(q.xy,p.z); fC=vec4(pow(aLook.yzw/255.,vec3(2.2)),aPaint); fT=t;
   gl_Position=k>0.?uVP*vec4(vP,1.):vec4(0.);
 }`,
   fs:
     HEAD +
     COMMON +
     `
-in vec3 vP; in vec3 vN; in float vZ; flat in vec4 fC;
+in vec3 vP; in vec3 vN; in vec3 vL; flat in vec4 fC; flat in int fT;
 void main(){
-  bool paint=fC.a>.5, low=vZ<.3;                             // tyres and the shade under the body
-  vec3 c=low?vec3(.012):paint?fC.rgb:vec3(.012,.018,.025);
+  bool paint=fC.a>.5, low=vL.z<.3;                           // tyres and the shade under the body
+  if(fT==3&&vL.x<-.1&&vL.x>-.47&&abs(vL.y)<.42) paint=false; // the bed of a pickup
+  if(fT==5&&vL.x>.27&&vL.z>1.15&&vL.z<1.95) paint=false;     // the cab of a truck, whose load is in a white box
+  vec3 c=low?vec3(.012):fT==5&&vL.x<.2&&vL.z>.95?vec3(.62,.62,.6):paint?fC.rgb:vec3(.012,.018,.025);
   finish(light(vP,normalize(vN),normalize(uCam-vP),c,paint?.35:.08,0.,paint?.5:1.,1.),vP);
 }`,
 };
