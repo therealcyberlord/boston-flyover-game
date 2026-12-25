@@ -70,7 +70,7 @@ flowchart TD
 - **Ready-made graphics-chip photos where the chip can read them.** Unpacking a normal photo froze the picture. With ASTC files (others get WebP), the longest freeze in a simulated iPad fell from 0.72 s to 0.09 s (0.07 s with no sharp photos at all).
 - **A steady 60 frames a second.** On 120 Hz screens the game draws every second refresh, because an even rhythm looks smoother than a faster, uneven one. When it cannot keep up it lowers its resolution, and raises it again where there is room. A switch in the settings lifts the cap for faster screens.
 - **Extra detail only outside the ring area.** Docks, tanks, trains and boats fill the outer areas. Between the rings only cars were added, which a plane cannot hit. Buildings and crash heights there stay as they were, so old race times still count.
-- **People, cars and boats follow the clock.** Where someone walks or drives is worked out from the time and a route, and only near the plane. Nobody is simulated: all lights share one 48-second cycle, so the queues are worked out once, when the game loads. A plane cannot hit them.
+- **People, cars, trains and boats follow the clock.** Where someone walks or drives is worked out from the time and a route, and only near the plane. Nobody is simulated: all lights share one 48-second cycle, so the queues are worked out once, when the game loads. A plane cannot hit them.
 - **Cars are read from the aerial photos.** A small network learned what a car looks like from 350 cars marked by hand. They are drawn only near the plane and sink into the photo, which shows them too, farther away.
 - **Streets drawn from map lines, not from the photo.** The photo has its own shadows, burnt in nearly black. So the game draws the streets from above into a small picture that follows the plane, and the ground looks up road, sidewalk and paint there. That costs a few texture reads and no extra 3D shapes.
 - **Building detail is painted on, trim is real.** Window frames, sills, bricks and doors are worked out per pixel, and only near the plane. Cornices, chimneys and roof boxes are real shapes, but only within 1 km and between the rings. You cannot crash into them, so old race times still count.
@@ -84,9 +84,10 @@ flowchart TD
 | --- | --- |
 | `src/shaders.js` | the look: walls, water, trees, haze, film colours |
 | `src/wake.js` | foam and spray when the plane skims the water |
-| `src/models.js` | the seaplane, rings, cars, people and boats |
+| `src/models.js` | the seaplane, rings, cars, people, boats and trains |
 | `src/people.js` | where people walk |
 | `src/traffic.js` | where cars drive |
+| `src/trains.js` | where the T runs |
 | `src/boats.js` | where boats go on the Charles |
 | `src/landmarks.js` | the ten places |
 | `src/math.js` | small matrix helpers |

@@ -11,6 +11,7 @@ Newest version first, in plain words. The version players have now is marked "pu
 - Cars, parked ones too, have the colors that cars in the US really have: four in five are white, black, gray or silver.
 - The two narrow islands off the Hatch Shell have trees instead of being bare green strips.
 - People walk along the sidewalks and squares, most of them downtown, around Faneuil Hall, in the North End and on Newbury Street. In Boston Common they walk the paths or stand about in groups.
+- The T runs where it is above ground: Red Line trains over the Longfellow Bridge and Green Line trains past Science Park, stopping at the stations.
 - Sailboats, rowing eights and motorboats go round on the Charles.
 
 **Better**

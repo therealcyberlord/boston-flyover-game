@@ -1,8 +1,9 @@
 // Loads the exported city and draws it with plain WebGL2.
 import * as S from './shaders.js';
 import { mul, perspective, ortho, look, pose, frustum, sees, norm, dot, cross } from './math.js';
-import { seaplane, propeller, ring, car, person, sailboat, shell, launch, wake } from './models.js';
+import { seaplane, propeller, ring, car, person, sailboat, shell, launch, wake, railcar } from './models.js';
 import { boats } from './boats.js';
+import { trains } from './trains.js';
 import { newPeople } from './people.js';
 import { newTraffic, dress } from './traffic.js';
 import { foamStrip, sprayPoints } from './wake.js';
@@ -51,7 +52,8 @@ const TREE_NEAR = 180,
   TREE_FAR = 2200; // from here on half of the trees is enough
 const TRIM_FAR = 1000; // a cornice is thinner than a pixel by then
 const WATER = 0.45, // height of the river
-  BOATS_FAR = 1600;
+  BOATS_FAR = 1600,
+  TRAINS_FAR = 2500;
 const PEOPLE_FAR = 420; // the person shader has shrunk them away by then
 const CAR_FAR = 650; // the car shader has sunk them flat by then
 
@@ -467,7 +469,8 @@ export async function loadCity(canvas, onProgress, light) {
     propM = solidVao(propeller()),
     ringM = solidVao(ring()),
     boatM = { sail: solidVao(sailboat()), shell: solidVao(shell()), launch: solidVao(launch()) },
-    wakeM = solidVao(wake());
+    wakeM = solidVao(wake()),
+    trainM = { red: solidVao(railcar('#c8102e')), green: solidVao(railcar('#00843d')) };
   const foamB = gl.createBuffer(),
     sprayB = gl.createBuffer();
   const foamVao = vao([
@@ -977,6 +980,7 @@ export async function loadCity(canvas, onProgress, light) {
     if (showPlane) put(planeM, body, 1);
     const afloat = boats(view.time).filter((b) => within(BOATS_FAR)([b.x, b.y, 3], 20));
     for (const b of afloat) put(boatM[b.kind], pose(b.x, b.y, WATER, b.yaw, 0, b.roll), 1);
+    for (const c of trains(view.time)) if (within(TRAINS_FAR)([c.x, c.y, c.z], 12)) put(trainM[c.kind], pose(c.x, c.y, c.z, c.yaw, c.pitch), 1);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     gl.depthMask(false);

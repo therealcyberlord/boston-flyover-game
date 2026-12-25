@@ -255,3 +255,25 @@ export function wake() {
   for (const s of [-1, 1]) flat(o, WHITE, ...[[0, 0, 0], [-0.5, s * 0.55, 0], [-1, s, 0], [-0.55, s * 0.38, 0]][s > 0 ? 'toReversed' : 'slice']()); // prettier-ignore
   return new Float32Array(o);
 }
+
+/** A railcar of the T, 20.6 m long, front at +x, wheels at z = 0: white with a band in the colour of its line. */
+export function railcar(color) {
+  const o = [],
+    BAND = lin(color);
+  const box = (x0, x1, y, z0, z1, c) => {
+    for (const s of [-1, 1]) flat(o, c, ...[[-s, z0], [s, z0], [s, z1], [-s, z1]].map(([e, z]) => [e < 0 ? x0 : x1, -s * y, z])); // prettier-ignore
+    flat(o, c, [x1, -y, z0], [x1, y, z0], [x1, y, z1], [x1, -y, z1]);
+    flat(o, c, [x0, y, z0], [x0, -y, z0], [x0, -y, z1], [x0, y, z1]);
+    flat(o, c, [x0, -y, z1], [x1, -y, z1], [x1, y, z1], [x0, y, z1]);
+  };
+  box(-9.6, 9.6, 1.15, 0.1, 0.9, GLASS);
+  box(-10.3, 10.3, 1.5, 0.9, 1.7, BAND);
+  box(-10.3, 10.3, 1.5, 1.7, 2.05, WHITE);
+  box(-10.3, 10.3, 1.47, 2.05, 2.95, GLASS);
+  for (let x = -9; x < 9.1; x += 2) box(x - 0.35, x + 0.35, 1.5, 2.05, 2.95, WHITE);
+  for (const x of [-6, 0, 6]) box(x - 0.6, x + 0.6, 1.52, 1, 2.1, WHITE);
+  box(-10.3, 10.3, 1.5, 2.95, 3.3, WHITE);
+  box(-10, 10, 1.1, 3.3, 3.5, STEEL);
+  for (const x of [-5, 5]) box(x - 1.6, x + 1.6, 0.8, 3.5, 3.75, STEEL);
+  return new Float32Array(o);
+}
