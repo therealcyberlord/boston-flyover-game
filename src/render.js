@@ -1,7 +1,7 @@
 // Loads the exported city and draws it with plain WebGL2.
 import * as S from './shaders.js';
 import { mul, perspective, ortho, look, pose, frustum, sees, norm, dot, cross } from './math.js';
-import { seaplane, propeller, ring, car, person, sailboat, shell, launch, wake, railcar } from './models.js';
+import { seaplane, propeller, ring, car, carShapes, person, sailboat, shell, launch, wake, railcar } from './models.js';
 import { boats } from './boats.js';
 import { trains } from './trains.js';
 import { newPeople } from './people.js';
@@ -55,6 +55,7 @@ const WATER = 0.45, // height of the river
   BOATS_FAR = 1600,
   TRAINS_FAR = 2500;
 const PEOPLE_FAR = 420; // the person shader has shrunk them away by then
+const CAR_NEAR = [240, 110]; // cars closer than this have every detail; the second is for phones
 const CAR_FAR = 650; // the car shader has sunk them flat by then
 
 /**
@@ -316,6 +317,7 @@ export async function loadCity(canvas, onProgress, light) {
         });
       const at = start * 12;
       carGroups.push({
+        start,
         n: i - start,
         mid: lo.map((v, k) => (v + hi[k]) / 2),
         radius: Math.hypot(...lo.map((v, k) => hi[k] - v)) / 2 + 3,
@@ -481,7 +483,7 @@ export async function loadCity(canvas, onProgress, light) {
   const beamVao = vao([[0, 2, F32, false, 8, 0, buffer(new Float32Array([-1, 0, 1, 0, 1, 1, -1, 0, 1, 1, -1, 1]))]]);
 
   const P = Object.fromEntries(
-    ['building', 'ground', 'farLand', 'sea', 'tree', 'car', 'person', 'sprawl', 'sky', 'solid', 'beam', 'foam', 'spray', 'depth', 'treeDepth', 'heights', 'street', 'asphalt'].map((k) => [
+    ['building', 'ground', 'farLand', 'sea', 'tree', 'car', 'nearCar', 'person', 'sprawl', 'sky', 'solid', 'beam', 'foam', 'spray', 'depth', 'treeDepth', 'heights', 'street', 'asphalt'].map((k) => [
       k,
       program(S[k]),
     ]),
@@ -787,6 +789,15 @@ export async function loadCity(canvas, onProgress, light) {
       [5, 1, F32, false, 32, 28, trafficB, 1],
     ]);
 
+  const NEAR_CAR = CAR_NEAR[light ? 1 : 0],
+    nearCars = carShapes().map(({ mesh, lamps }) => {
+      const [shape, list] = [buffer(mesh), gl.createBuffer()];
+      const attrs = [[0, 3, F32, false, 28, 0, shape], [1, 3, F32, false, 28, 12, shape], [2, 1, F32, false, 28, 24, shape], [3, 3, F32, false, 28, 0, list, 1], [4, 4, F32, false, 28, 12, list, 1]]; // prettier-ignore
+      return { lamps, verts: mesh.length / 7, list, vao: vao(attrs), all: [] };
+    }),
+    carPlaces = new Uint16Array(carData),
+    carLooks = new Uint8Array(carData);
+
   const people = newPeople(new Float32Array(streetData), heightAt, isWater, light ? 0.5 : 1),
     personMesh = person(),
     personB = buffer(personMesh),
@@ -895,7 +906,7 @@ export async function loadCity(canvas, onProgress, light) {
     gl.drawArraysInstanced(gl.TRIANGLES, 0, 30, M.sprawl);
 
     const parked = carGroups.filter((c) => Math.hypot(...c.mid.map((v, k) => v - eye[k])) - c.radius < CAR_FAR && sees(planes, c.mid, c.radius));
-    use(P.car);
+    gl.uniform1f(use(P.car).uNear, NEAR_CAR);
     for (const c of parked) {
       gl.bindVertexArray(c.vao);
       gl.drawArraysInstanced(gl.TRIANGLES, 0, 60, c.n);
@@ -909,6 +920,32 @@ export async function loadCity(canvas, onProgress, light) {
       gl.bufferData(gl.ARRAY_BUFFER, driving, gl.STREAM_DRAW);
       gl.drawArraysInstanced(gl.TRIANGLES, 0, 60, driving.length / 8);
     }
+
+    for (const c of nearCars) c.all.length = 0;
+    const [ex, ey, ez] = [(eye[0] + 3810) / 0.15, (eye[1] + 3810) / 0.15, (eye[2] + 10) / 0.01], // the eye in the steps of cars.bin
+      isNear = (x, y, z) => ((x - ex) * 0.15) ** 2 + ((y - ey) * 0.15) ** 2 + ((z - ez) * 0.01) ** 2 <= NEAR_CAR ** 2;
+    for (const c of parked) {
+      if (Math.hypot(...c.mid.map((v, k) => v - eye[k])) - c.radius > NEAR_CAR) continue;
+      for (let i = c.start; i < c.start + c.n; i++) {
+        const [p, l] = [i * 6, i * 12 + 6];
+        if (isNear(carPlaces[p], carPlaces[p + 1], carPlaces[p + 2]))
+          nearCars[carLooks[l + 4]].all.push(carPlaces[p], carPlaces[p + 1], carPlaces[p + 2], carLooks[l], carLooks[l + 1], carLooks[l + 2], carLooks[l + 3]);
+      }
+    }
+    for (let o = 0; o < driving.length; o += 8)
+      if (isNear(driving[o], driving[o + 1], driving[o + 2])) nearCars[driving[o + 7]].all.push(...driving.subarray(o, o + 7));
+    const { uLamps } = use(P.nearCar);
+    gl.enable(gl.BLEND); // for their shadows
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    for (const c of nearCars) {
+      if (!c.all.length) continue;
+      gl.uniform4fv(uLamps, c.lamps);
+      gl.bindVertexArray(c.vao);
+      gl.bindBuffer(gl.ARRAY_BUFFER, c.list);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(c.all), gl.STREAM_DRAW);
+      gl.drawArraysInstanced(gl.TRIANGLES, 0, c.verts, c.all.length / 7);
+    }
+    gl.disable(gl.BLEND);
 
     const crowd = people(within(PEOPLE_FAR), view.time);
     if (crowd.length) {

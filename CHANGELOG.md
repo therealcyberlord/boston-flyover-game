@@ -16,6 +16,7 @@ Newest version first, in plain words. The version players have now is marked "pu
 
 **Better**
 
+- Cars close by have rounded bodies, wheels, windows, lights and shadows instead of being two blocks.
 - The picture gets a little softer where the city is dense, so flying stays smooth, and sharp again after.
 
 **Fixed**

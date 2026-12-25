@@ -1,5 +1,5 @@
 // The seaplane and the landmark rings, built from code. Each vertex is position, normal, colour (9 numbers).
-import { norm } from './math.js';
+import { norm, cross } from './math.js';
 
 const lin = (h) => [1, 3, 5].map((i) => (parseInt(h.slice(i, i + 2), 16) / 255) ** 2.2);
 const CREAM = lin('#f2e9d8'),
@@ -34,7 +34,7 @@ function loft(out, axis, sections, color, n = 14) {
 }
 
 /**
- * A car in a unit box, length along x. Each vertex is position, normal, 1 for paint or 0 for glass (7 numbers).
+ * A car as it looks from far, in a unit box, length along x. Each vertex is position, normal, 1 for paint or 0 for glass (7 numbers).
  * The cabin has x -1 (rear) or 1 (front) and z 2 (foot) or 3 (roof): the car shader puts it where it belongs on each type of car.
  */
 export function car() {
@@ -58,6 +58,101 @@ export function car() {
   block([-1, 1, 0.47, 2], [-1, 1, 0.4, 3], 0); // cabin
   return new Float32Array(o);
 }
+
+/** Covers rings of points, each from right to left over the top, the front ring first. look(i, k) gives what a quad adds to its vertices. */
+function cover(o, rings, look, smooth) {
+  const quads = rings.slice(1).map((next, i) =>
+    next.slice(1).map((_, k) => {
+      const q = [rings[i][k], rings[i][k + 1], next[k + 1], next[k]],
+        [u, v] = [[2, 0], [3, 1]].map(([a, b]) => q[a].map((w, d) => w - q[b][d])); // prettier-ignore
+      return { q, n: cross(u, v) };
+    }),
+  );
+  const normal = (i, k) => {
+    const sum = [0, 0, 0];
+    for (const a of [i - 1, i]) for (const b of [k - 1, k]) quads[a]?.[b]?.n.forEach((w, d) => (sum[d] += w));
+    return norm(sum);
+  };
+  quads.forEach((row, i) =>
+    row.forEach(({ q, n }, k) => {
+      if (Math.hypot(...n) < 1e-6) return;
+      const ns = smooth ? [normal(i, k), normal(i, k + 1), normal(i + 1, k + 1), normal(i + 1, k)] : Array(4).fill(norm(n));
+      for (const j of [0, 1, 2, 0, 2, 3]) o.push(...q[j], ...ns[j], ...look(i, k));
+    }),
+  );
+}
+
+/** Closes the front (x 1) or rear (x -1) of such a skin. */
+function lid(o, ring, x, look) {
+  for (let k = 1; k + 1 < ring.length; k++)
+    for (const p of x > 0 ? [ring[0], ring[k + 1], ring[k]] : [ring[0], ring[k], ring[k + 1]]) o.push(...p, x, 0, 0, ...look);
+}
+
+// The types of traffic.js seen from near, in metres, front at +x. body: [x, half width, top] from front to rear;
+// cabin: foot of the windscreen, roof front, roof rear, foot of the rear window, then the heights of its foot and roof
+const CARS = [
+  { body: [[2.35, 0.68, 0.56], [2.26, 0.8, 0.68], [1.9, 0.89, 0.8], [1.1, 0.91, 0.93], [-1.7, 0.91, 0.97], [-2.25, 0.86, 0.94], [-2.35, 0.74, 0.8]], cabin: [1.2, 0.35, -0.95, -1.8, 0.9, 1.45], axles: [1.4, -1.38] },
+  { body: [[2.1, 0.66, 0.58], [2.02, 0.78, 0.7], [1.7, 0.87, 0.83], [0.95, 0.89, 0.95], [-1.8, 0.89, 0.97], [-2.02, 0.86, 0.95], [-2.1, 0.78, 0.85]], cabin: [1.1, 0.35, -1.5, -1.98, 0.92, 1.5], axles: [1.27, -1.25] },
+  { body: [[2.35, 0.75, 0.72], [2.27, 0.86, 0.86], [1.95, 0.93, 0.99], [1.1, 0.95, 1.07], [-2, 0.95, 1.08], [-2.27, 0.91, 1.06], [-2.35, 0.82, 0.95]], cabin: [1.3, 0.6, -1.85, -2.26, 1.03, 1.74], axles: [1.42, -1.42], wheel: 0.38 },
+  { body: [[2.8, 0.82, 0.78], [2.72, 0.92, 0.94], [2.35, 0.98, 1.08], [1.4, 0.99, 1.14], [-0.5, 0.99, 1.14], [-2.72, 0.98, 1.14], [-2.8, 0.94, 1.08]], cabin: [1.65, 0.95, -0.3, -0.5, 1.1, 1.85], axles: [1.8, -1.7], wheel: 0.41 },
+  { body: [[2.55, 0.74, 0.7], [2.46, 0.88, 0.85], [2.2, 0.96, 1], [1.7, 0.99, 1.1], [-2.2, 0.99, 1.12], [-2.48, 0.96, 1.1], [-2.55, 0.9, 1.02]], cabin: [2.15, 1.25, -2.25, -2.5, 1.05, 1.95], axles: [1.6, -1.55], wheel: 0.36 },
+  { body: [[3.6, 1.02, 0.95], [3.5, 1.1, 1.2], [3.2, 1.13, 1.32], [2.4, 1.13, 1.34], [1.4, 1.13, 1.34], [-3.4, 0.75, 0.8], [-3.5, 0.7, 0.75]], cabin: [3.42, 2.9, 1.5, 1.4, 1.28, 2.35], axles: [2.5, -2.2], wheel: 0.48 },
+]; // prettier-ignore
+
+/** Detailed meshes of the types of cars. Each vertex is position, normal and what it is: 0 glass, 1 paint, 2 rubber or trim, 3 rim, 6 load box, 7 shadow. lamps: x and z of the front and rear lights, which the shader paints on. */
+export const carShapes = () =>
+  CARS.map(({ body, cabin, axles, wheel = 0.34 }, type) => {
+    const o = [];
+    const skin = (rings, what, smooth) => cover(o, rings, (i, k) => [what(i, k)], smooth),
+      cap = (ring, x, what) => lid(o, ring, x, [what]);
+    const arch = (x, w, low, top) => [[-w * 0.94, low], [-w, low + (top - low) * 0.35], [-w, top - 0.16], [-w * 0.95, top - 0.04], [-w * 0.6, top + 0.015], [w * 0.6, top + 0.015], [w * 0.95, top - 0.04], [w, top - 0.16], [w, low + (top - low) * 0.35], [w * 0.94, low]].map(([y, z]) => [x, y, z]); // prettier-ignore
+    const hull = body.map(([x, w, top]) => arch(x, w, 0.27, top));
+    skin(hull, (i, k) => (k === 0 || k === 8 ? 2 : 1), true);
+    cap(hull[0], 1, 2);
+    cap(hull.at(-1), -1, 1);
+
+    const [x0, x1, x2, x3, foot, roof] = cabin,
+      wide = Math.min(body[3][1], body[4][1]) * (type === 5 ? 1.45 : 1) * 0.95,
+      up = roof - foot;
+    const slice = (x, f) => [[-wide * (1 - 0.17 * f), foot + up * f * 0.93], [-wide * (1 - 0.24 * f), foot + up * f], [wide * (1 - 0.24 * f), foot + up * f], [wide * (1 - 0.17 * f), foot + up * f * 0.93]].map(([y, z]) => [x, y, z]); // prettier-ignore
+    const posts = [x0, x1, x1 - (x1 - x2) * 0.44, x1 - (x1 - x2) * 0.5, x2 + 0.07, x2, x3];
+    const top = posts.map((x, i) => slice(x, i % 6 ? 1 : 0)).map((ring) => [[ring[0][0], -wide, foot], ...ring, [ring[0][0], wide, foot]]);
+    // the row at the foot of the sides is glass between posts; the strips above it and the roof are paint
+    skin(top, (i, k) => (i === 0 || i === 5 ? (k === 2 ? 0 : k === 0 || k === 4 ? 0 : 1) : k > 0 && k < 4 ? 1 : i === 2 || i === 4 ? 2 : 0), false);
+
+    const plate = (what, ...corners) => {
+      const [a, b, c] = corners,
+        [u, v] = [b, c].map((p) => p.map((w, d) => w - a[d])),
+        n = norm([u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]);
+      for (const p of [a, b, c, a, c, corners[3]]) o.push(...p, ...n, what);
+    };
+    const front = body[0],
+      rear = body.at(-1);
+    for (const s of [-1, 1]) {
+      for (const x of axles) {
+        const y = s * (type === 5 && x < 0 ? 1.12 : Math.max(body[3][1], 0.5) + 0.012);
+        const disc = (r0, r1, what, out) => {
+          for (let k = 0; k < 12; k++) {
+            const at = (r, j) => [x + r * Math.cos((j * Math.PI) / 6), y + s * out, wheel + r * Math.sin((j * Math.PI) / 6)],
+              q = [at(r0, k), at(r1, k), at(r1, k + 1), at(r0, k + 1)];
+            for (const j of s < 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]) o.push(...q[j], 0, s, 0.15, what);
+          }
+        };
+        disc(wheel * 0.62, wheel + 0.05, 2, 0);
+        disc(0, wheel * 0.62, 3, 0.004);
+      }
+    }
+    if (type === 3) plate(2, [-0.62, -0.8, 1.165], [-0.62, 0.8, 1.165], [-2.66, 0.8, 1.165], [-2.66, -0.8, 1.165]); // the bed
+    if (type === 5) {
+      const load = [[1.25, 1.12], [1.2, 1.15], [-3.55, 1.15], [-3.6, 1.12]].map(([x, w]) => [[-w, 0.8], [-w, 3.12], [-w + 0.06, 3.2], [w - 0.06, 3.2], [w, 3.12], [w, 0.8]].map(([y, z]) => [x, y, z])); // prettier-ignore
+      skin(load, () => 6, false);
+      cap(load[0], 1, 6);
+      cap(load[3], -1, 6);
+    }
+    const [l, w, h] = [front[0], body[3][1], type === 5 ? 2.6 : roof]; // the shadow: normal holds half length, half width and height
+    for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]]) o.push(x, y, 0, l, w, h, 7); // prettier-ignore
+    return { mesh: new Float32Array(o), lamps: [front[0], front[2] - 0.02, rear[0], rear[2] - 0.13] };
+  });
 
 /**
  * A person, 1.75 m tall, facing +x. Each vertex is position, normal, what it is (0 skin, 1 top, 2 trousers, 3 hair, 4 the shadow on the ground)

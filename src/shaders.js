@@ -410,7 +410,7 @@ export const car = {
     `
 layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNor; layout(location=2) in float aPaint;
 layout(location=3) in vec3 aAt; layout(location=4) in vec4 aLook; layout(location=5) in float aType;
-uniform mat4 uVP; uniform vec3 uCam; out vec3 vP; out vec3 vN; out vec3 vL; flat out vec4 fC; flat out int fT;
+uniform mat4 uVP; uniform vec3 uCam; uniform float uNear; out vec3 vP; out vec3 vN; out vec3 vL; flat out vec4 fC; flat out int fT;
 const vec4 SIZE[6]=vec4[6](vec4(4.7,1.82,1.45,.6),vec4(4.2,1.78,1.5,.58),vec4(4.7,1.9,1.75,.6),vec4(5.6,1.98,1.85,.6),vec4(5.1,1.98,1.95,.54),vec4(7.2,2.3,3.2,.62)); // length, width, height, how high the body reaches
 const vec4 CABIN[6]=vec4[6](vec4(-.37,.23,-.23,.06),vec4(-.49,.23,-.41,.06),vec4(-.49,.23,-.45,.1),vec4(-.09,.27,-.06,.14),vec4(-.49,.35,-.47,.2),vec4(-.5,.2,-.5,.2)); // from, to at its foot, then at the roof
 void main(){
@@ -424,7 +424,7 @@ void main(){
   float k=1.-smoothstep(430.,640.,distance(uCam,at)), a=aLook.x*3.14159265/256.;    // far cars sink into the photo, which shows them too
   mat2 m=mat2(cos(a),sin(a),-sin(a),cos(a));
   vP=at+vec3(m*p.xy,p.z*k); vN=vec3(m*n.xy*k,n.z); vL=vec3(q.xy,p.z); fC=vec4(pow(aLook.yzw/255.,vec3(2.2)),aPaint); fT=t;
-  gl_Position=k>0.?uVP*vec4(vP,1.):vec4(0.);
+  gl_Position=k>0.&&distance(uCam,at)>uNear?uVP*vec4(vP,1.):vec4(0.);
 }`,
   fs:
     HEAD +
@@ -437,6 +437,40 @@ void main(){
   if(fT==5&&vL.x>.27&&vL.z>1.15&&vL.z<1.95) paint=false;     // the cab of a truck, whose load is in a white box
   vec3 c=low?vec3(.012):fT==5&&vL.x<.2&&vL.z>.95?vec3(.62,.62,.6):paint?fC.rgb:vec3(.012,.018,.025);
   finish(light(vP,normalize(vN),normalize(uCam-vP),c,paint?.35:.08,0.,paint?.5:1.,1.),vP);
+}`,
+};
+
+// cars close by: a mesh for each type
+export const nearCar = {
+  vs:
+    HEAD +
+    `
+layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNor; layout(location=2) in float aPart;
+layout(location=3) in vec3 aAt; layout(location=4) in vec4 aLook;
+uniform mat4 uVP; uniform vec3 uSun; out vec3 vP; out vec3 vN; out vec3 vL; out vec4 vS; flat out vec3 fC; flat out int fPart;
+void main(){
+  vec3 at=vec3(aAt.xy*.15-3810.,aAt.z*.01-10.), p=aPos, n=aNor; float a=aLook.x*3.14159265/256.;
+  mat2 m=mat2(cos(a),sin(a),-sin(a),cos(a)); fPart=int(aPart+.5); vL=aPos;
+  if(fPart==7){                                                // a soft patch that reaches from the car to where the shadow of its roof falls
+    vec2 fall=-uSun.xy/uSun.z*aNor.z*.55, half_=aNor.xy+.3; vec2 f=vec2(dot(fall,m[0]),dot(fall,m[1])), q=aPos.xy*(half_+abs(f)*.5)+f*.5;
+    p=vec3(q,.05); n=vec3(0,0,1); vS=vec4(q-f*.5,half_+abs(f)*.5);
+  }
+  vP=at+vec3(m*p.xy,p.z); vN=vec3(m*n.xy,n.z); fC=pow(aLook.yzw/255.,vec3(2.2)); gl_Position=uVP*vec4(vP,1.);
+}`,
+  fs:
+    HEAD +
+    COMMON +
+    `
+in vec3 vP; in vec3 vN; in vec3 vL; in vec4 vS; uniform vec4 uLamps; flat in vec3 fC; flat in int fPart;
+void main(){
+  if(fPart==7){ vec2 e=smoothstep(vec2(0),vec2(.55),vS.zw-abs(vS.xy)); o=vec4(0.,0.,0.,.62*e.x*e.y*(.35+.65*shadow(vP,vec3(0,0,1)))); return; }
+  vec3 c=fPart==0?vec3(.010,.015,.021):fPart==1?fC:fPart==2?vec3(.014):fPart==3?vec3(.30,.31,.32):vec3(.62,.62,.6);
+  if(fPart==1&&abs(vL.y)>.46){
+    if(vL.x>uLamps.x-.38&&abs(vL.z-uLamps.y)<.09) c=vec3(.75,.77,.8);
+    if(vL.x<uLamps.z+.2&&abs(vL.z-uLamps.w)<.1) c=vec3(.36,.012,.01);
+  }
+  float rough=fPart==0?.07:fPart==1?.24:fPart==3?.35:fPart==2?.8:.4;
+  finish(light(vP,normalize(vN),normalize(uCam-vP),c,rough,0.,fPart==2?.2:fPart==1?.7:1.,1.),vP);
 }`,
 };
 
