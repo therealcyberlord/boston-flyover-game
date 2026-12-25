@@ -1,7 +1,8 @@
 // Loads the exported city and draws it with plain WebGL2.
 import * as S from './shaders.js';
 import { mul, perspective, ortho, look, pose, frustum, sees, norm, dot, cross } from './math.js';
-import { seaplane, propeller, ring, car, person } from './models.js';
+import { seaplane, propeller, ring, car, person, sailboat, shell, launch, wake } from './models.js';
+import { boats } from './boats.js';
 import { newPeople } from './people.js';
 import { newTraffic, dress } from './traffic.js';
 import { foamStrip, sprayPoints } from './wake.js';
@@ -49,6 +50,8 @@ const TREE_NEAR = 180,
   TREE_MID = 600, // metres: a ragged edge of sprigs, then fewer and larger ones, then only the round body
   TREE_FAR = 2200; // from here on half of the trees is enough
 const TRIM_FAR = 1000; // a cornice is thinner than a pixel by then
+const WATER = 0.45, // height of the river
+  BOATS_FAR = 1600;
 const PEOPLE_FAR = 420; // the person shader has shrunk them away by then
 const CAR_FAR = 650; // the car shader has sunk them flat by then
 
@@ -462,7 +465,9 @@ export async function loadCity(canvas, onProgress, light) {
   };
   const planeM = solidVao(seaplane()),
     propM = solidVao(propeller()),
-    ringM = solidVao(ring());
+    ringM = solidVao(ring()),
+    boatM = { sail: solidVao(sailboat()), shell: solidVao(shell()), launch: solidVao(launch()) },
+    wakeM = solidVao(wake());
   const foamB = gl.createBuffer(),
     sprayB = gl.createBuffer();
   const foamVao = vao([
@@ -970,9 +975,18 @@ export async function loadCity(canvas, onProgress, light) {
     const showPlane = pl && !view.inside,
       body = showPlane && pose(pl.x, pl.y, pl.z, pl.yaw, pl.pitch, pl.roll);
     if (showPlane) put(planeM, body, 1);
+    const afloat = boats(view.time).filter((b) => within(BOATS_FAR)([b.x, b.y, 3], 20));
+    for (const b of afloat) put(boatM[b.kind], pose(b.x, b.y, WATER, b.yaw, 0, b.roll), 1);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     gl.depthMask(false);
+    for (const b of afloat) {
+      const long = { sail: 9, shell: 16, launch: 34 }[b.kind],
+        mat = pose(b.x - Math.cos(b.yaw) * 2, b.y - Math.sin(b.yaw) * 2, WATER + 0.12, b.yaw, 0, 0);
+      for (let k = 0; k < 3; k++) mat[k] *= long;
+      for (let k = 4; k < 7; k++) mat[k] *= long * 0.28;
+      put(wakeM, mat, b.kind === 'launch' ? 0.5 : 0.25, [0.5, 0.55, 0.57]);
+    }
     for (const r of view.rings)
       put(ringM, pose(r.x, r.y, r.z, Math.atan2(eye[1] - r.y, eye[0] - r.x)), 0.95, r.near ? [1, 0.78, 0.25] : [1, 0.93, 0.8]);
     if (showPlane) put(propM, body, 0.22, [0.75, 0.75, 0.72]);
