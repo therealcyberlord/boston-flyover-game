@@ -4,13 +4,13 @@ Newest version first, in plain words. The version players have now is marked "pu
 
 ## 1.1 (not published yet)
 
-The places outside the ring area now look like the real ones.
+The places outside the ring area now look like the real ones, and cars stand on the streets everywhere.
 
 **New**
 
 - The container port has stacks of containers, harbor cranes and yard cranes.
 - The docks, rail yards and marinas have trains, trucks and boats.
-- About 45,000 parked cars stand where the aerial photos show them.
+- About 100,000 cars stand where the aerial photos show them, also between the rings: on streets, in car parks and yards, and on garage roofs. Cars in deep shade or under trees can still look flat.
 - About 1,000 trucks, trailers, buses and containers stand at warehouses, bus yards and piers.
 - The airport has parked planes and a proper control tower.
 - New landmarks to spot: the Bunker Hill Monument, the ship USS Constitution, the Citgo sign, MIT's Stata Center and the lattice domes in Chelsea.
@@ -19,7 +19,7 @@ The places outside the ring area now look like the real ones.
 
 **Better**
 
-- When you fly low, streets, roofs and grass show fine detail instead of a blur. This is the one change you also see between the rings.
+- When you fly low, streets, roofs and grass show fine detail instead of a blur. You also see this between the rings.
 - Fenway Park has its green walls and light towers.
 - MIT has pale stone walls and its big dome.
 - Outside the ring area, building heights and trees now follow a laser scan of the city, and hundreds of missing buildings were added.
@@ -37,7 +37,7 @@ The places outside the ring area now look like the real ones.
 
 **Not changed**
 
-- The rings, the flying and the buildings between the rings. Best times from 1.0 still count.
+- The rings, the flying and the buildings between the rings. You cannot hit the cars, so best times from 1.0 still count.
 
 ## 1.0 (public since 23 December 2026)
 

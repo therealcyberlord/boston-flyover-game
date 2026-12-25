@@ -69,8 +69,8 @@ flowchart TD
 - **Small ground photos first, sharp ones only near the plane.** The first load stays at about 100 MB. The four tiles nearest you then get photos about twice as sharp.
 - **Ready-made graphics-chip photos where the chip can read them.** Unpacking a normal photo froze the picture. With ASTC files (others get WebP), the longest freeze in a simulated iPad fell from 0.72 s to 0.09 s (0.07 s with no sharp photos at all).
 - **A steady 60 frames a second.** On 120 Hz screens the game draws every second refresh, because an even rhythm looks smoother than a faster, uneven one. When it cannot keep up it lowers its resolution, and undoes that if it does not help. A switch in the settings lifts the cap for faster screens.
-- **Extra detail only outside the ring area.** Docks, tanks, trains, boats and parked cars fill the outer areas. Buildings and crash heights between the rings stay as they were, so old race times still count.
-- **Parked cars are read from the aerial photos.** They are drawn only near the plane and sink into the photo, which shows them too, farther away.
+- **Extra detail only outside the ring area.** Docks, tanks, trains and boats fill the outer areas. Between the rings only cars were added, which a plane cannot hit. Buildings and crash heights there stay as they were, so old race times still count.
+- **Cars are read from the aerial photos.** A small network learned what a car looks like from 350 cars marked by hand. They are drawn only near the plane and sink into the photo, which shows them too, farther away.
 - **Sound effects made in code.** No files or licences to manage, and engine, wind and water follow your flying.
 - **Flight has no drawing or browser code.** It can be tested alone. The tests cover only what would really hurt if it broke: steering, crashes and skimming the ground.
 
@@ -80,15 +80,16 @@ flowchart TD
 | --- | --- |
 | `src/shaders.js` | the look: walls, water, trees, haze, film colours |
 | `src/wake.js` | foam and spray when the plane skims the water |
-| `src/models.js` | the seaplane, rings and parked cars |
+| `src/models.js` | the seaplane, rings and cars |
 | `src/landmarks.js` | the ten places |
 | `src/math.js` | small matrix helpers |
-| `data/cars.bin` | 45,000 parked cars, 12 bytes each |
+| `data/cars.bin` | 102,000 cars, 12 bytes each |
 | `data/photos/` | small ground photos, sky and water mask |
 | `data/sharp/` | sharp ground photos, 3072 px: `.ktx` for chips that read ASTC, `.webp` for the rest |
 | `tools/outskirts.py` | the extra detail outside the ring area, used by `export_city.py` |
 | `tools/scanned.py` | ground, roof heights, missing buildings, raised roads and trees from a 2021 laser scan |
 | `tools/trucks.json` | trucks, trailers, buses and containers, found on the photos and checked by eye |
+| `tools/car_finder.py` | finds cars in the photos, used by `export_cars.py`; it learned from the cars marked in `tools/cars.json` |
 | `tools/spots.json` | trains, trucks, boats, jets and some containers, outlines of fields that must stay free of trees, and corrections to the scan: read off the photos by eye, but most boats in the marinas are made up |
 
 ## Exporting the city again
