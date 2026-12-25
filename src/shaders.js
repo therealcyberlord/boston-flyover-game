@@ -4,6 +4,9 @@ const HEAD = `#version 300 es
 precision highp float; precision highp int; precision highp sampler2DShadow;
 `;
 
+// metres from the edge of a street to where its map stops counting
+export const STREET_RAMP = { near: 1, far: 3, paint: 0.3 };
+
 const DECODE = `
 uniform vec3 uLo, uSpan;                       // the box a chunk's 16-bit positions live in
 vec3 octa(vec2 e){ vec3 n=vec3(e,1.-abs(e.x)-abs(e.y)); if(n.z<0.) n.xy=(1.-abs(n.yx))*vec2(n.x>=0.?1.:-1., n.y>=0.?1.:-1.); return normalize(n); }
@@ -192,11 +195,76 @@ void main(){ vP=uLo+uSpan*aPos; vN=octa(aNor); gl_Position=uVP*vec4(vP,1.); }`,
     HEAD +
     COMMON +
     `
-in vec3 vP; in vec3 vN; uniform sampler2D uPhoto; uniform vec3 uBox; uniform vec4 uWetBox;
+in vec3 vP; in vec3 vN; uniform sampler2D uPhoto, uStreets, uStreetsFar, uAsphalt; uniform vec3 uBox, uStreetBox; uniform vec4 uWetBox;
 void main(){
-  vec3 v=normalize(uCam-vP), c=grain(uPhoto,(vP.xy-uBox.xy)*uBox.z,uBox.z,vP); vec2 wq=(vP.xy-uWetBox.xy)*uWetBox.zw; float wet=smoothstep(.35,.65,texture(uWet,wq).r);
+  vec3 v=normalize(uCam-vP), c=vec3(0); vec2 wq=(vP.xy-uWetBox.xy)*uWetBox.zw; float wet=smoothstep(.35,.65,texture(uWet,wq).r);
+  // streets: metres inside the edge of the road and of the sidewalk, from the sharp map near the plane and the coarse one beyond
+  vec2 q=(vP.xy-uStreetBox.xy)*uStreetBox.z, e=abs(q), f=fwidth(vP.xy); float px=max(length(f)*.6,.05), far=smoothstep(.42,.48,max(e.x,e.y));
+  vec4 near=far<1.?texture(uStreets,q+.5):vec4(0); vec2 edge=(near.rg*2.-1.)*${STREET_RAMP.near.toFixed(1)};
+  if(far>0.) edge=mix(edge,(texture(uStreetsFar,wq).rg*2.-1.)*${STREET_RAMP.far.toFixed(1)},far);
+  vec2 in2=smoothstep(-px,px,edge); float road=in2.x, walk=in2.y*(1.-road);
+  if(wet>=1.){ finish(water(vP,v,wq),vP); return; }           // open water hides the land under it
+  if(road+walk*.9<.99) c=grain(uPhoto,(vP.xy-uBox.xy)*uBox.z,uBox.z,vP);
+  if(road+walk>0.){
+    float wide=n2(vP.xy*.045); vec3 tar=vec3(.072,.069,.066)*(.80+.4*wide), stone=vec3(.253,.243,.226)*(.9+.2*wide);
+    if(px<.8){                                                // near enough to see what it is made of
+      vec4 a=texture(uAsphalt,vP.xy/11.); float b=texture(uAsphalt,vP.yx*vec2(.031,-.031)).b;
+      tar*=(.72+.56*a.r)*(.86+.28*b);
+      tar*=1.-.16*smoothstep(.56,.60,n2(vP.yx*vec2(.11,.17)));    // patches of newer, darker asphalt
+      tar*=1.-.6*a.g*smoothstep(.45,.62,n2(vP.xy*.07+31.));     // cracks, where the road is old
+      tar*=mix(.72,1.,smoothstep(.0,.7,edge.x))*1.5;            // dirt in the gutter
+      stone*=(.80+.24*a.r)*(.84+.3*b)*1.18;
+      float curb=smoothstep(-.32-px,-.32+px,edge.x)*(1.-far); stone=mix(stone,vec3(.40,.39,.375)*(.85+.3*a.r),curb*.8);
+      vec2 line=smoothstep(.5-px*.8,.5+px*.8,near.ba+.12*(1.-min(px*4.,1.)))*(1.-far)*(.62+.38*smoothstep(.25,.5,a.b+.25*a.r))*(1.-smoothstep(.25,.8,px));
+      tar=mix(tar,vec3(.60,.59,.56),line.x*.85); tar=mix(tar,vec3(.55,.36,.05),line.y*.85);
+    } else tar*=1.38;
+    c=mix(mix(c,stone,walk*.9),tar,road);
+  }
   vec3 col=light(vP,normalize(vN),v,c,.85,0.,.3,1.);
   finish(wet>0.?mix(col,water(vP,v,wq),wet):col,vP);
+}`,
+};
+
+// pieces of data/streets.bin, drawn from above into a map: how far inside the edge each point is, one channel per kind
+export const street = {
+  vs:
+    HEAD +
+    `
+layout(location=0) in vec2 aPos; layout(location=1) in vec4 aLine; layout(location=2) in vec2 aKind;
+uniform vec4 uMap; uniform vec2 uRamp; out vec2 vP; flat out vec4 fL; flat out vec3 fK;
+void main(){
+  float ramp=aKind.y<1.5?uRamp.x:uRamp.y, r=aKind.x+ramp; vec2 d=aLine.zw-aLine.xy; d/=max(length(d),1e-4);
+  vP=(aPos.x<0.?aLine.xy:aLine.zw)+d*aPos.x*r+vec2(-d.y,d.x)*aPos.y*r; fL=aLine; fK=vec3(aKind,ramp); gl_Position=vec4((vP-uMap.xy)*uMap.zw,0.,1.);
+}`,
+  fs:
+    HEAD +
+    `
+in vec2 vP; flat in vec4 fL; flat in vec3 fK; out vec4 o;
+void main(){
+  vec2 d=fL.zw-fL.xy, p=vP-fL.xy; float in1=fK.x-length(p-d*clamp(dot(p,d)/max(dot(d,d),1e-6),0.,1.));
+  o=vec4(equal(ivec4(int(fK.y)),ivec4(0,1,2,3)))*clamp(.5+.5*in1/fK.z,0.,1.);
+}`,
+};
+
+// one square of asphalt that repeats without a seam, drawn once at the start: grit, cracks, stains
+export const asphalt = {
+  vs: HEAD + `out vec2 vT; void main(){ vT=vec2(gl_VertexID==1?2.:0.,gl_VertexID==2?2.:0.); gl_Position=vec4(vT*2.-1.,0.,1.); }`,
+  fs:
+    HEAD +
+    `
+in vec2 vT; out vec4 o;
+vec2 h2(vec2 p,float n){ p=mod(p,n); uvec2 v=uvec2(p)*1664525u+1013904223u; v.x+=v.y*1664525u; v.y+=v.x*1664525u; v^=v>>16u; v.x+=v.y*1664525u; v.y+=v.x*1664525u; v^=v>>16u; return vec2(v>>8u)/16777216.; }
+float bump(vec2 t,float n){ vec2 p=t*n, i=floor(p), f=p-i; f=f*f*(3.-2.*f); return mix(mix(h2(i,n).x,h2(i+vec2(1,0),n).x,f.x),mix(h2(i+vec2(0,1),n).x,h2(i+1.,n).x,f.x),f.y); }
+float crack(vec2 t,float n){                                 // distance to the border between scattered cells
+  vec2 p=t*n, i=floor(p); float a=9., b=9.;
+  for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++){ vec2 g=i+vec2(x,y); float d=distance(p,g+h2(g,n)); if(d<a){ b=a; a=d; } else b=min(b,d); }
+  return (b-a)/n;
+}
+void main(){
+  vec2 t=vT+(vec2(bump(vT,24.),bump(vT+.5,24.))-.5)*.02;
+  float grit=bump(vT,512.)*.45+bump(vT,200.)*.3+bump(vT,60.)*.25;
+  float cracks=max(1.-smoothstep(.0008,.0030,crack(t,4.)),.7*(1.-smoothstep(.0006,.0022,crack(t,15.)))*smoothstep(.5,.65,bump(vT,5.)));
+  o=vec4(grit,cracks,bump(vT,4.)*.5+bump(vT,9.)*.3+bump(vT,21.)*.2,1.);
 }`,
 };
 

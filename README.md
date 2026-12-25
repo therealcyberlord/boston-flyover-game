@@ -34,7 +34,7 @@ npm start
 ```
 
 Open http://localhost:8770 in a current Chrome, Edge, Firefox or Safari.
-It loads about 100 MB at first, then sharper ground photos as you fly.
+It loads about 110 MB at first, then sharper ground photos as you fly.
 While it runs, another device on the same Wi-Fi can open `http://<this computer's address>:8770`.
 
 ## Tests
@@ -66,11 +66,12 @@ flowchart TD
 
 - **Plain JavaScript and WebGL2, no libraries, no build step.** There is nothing to install, and any static web host can serve this folder.
 - **Open data for the city.** Boston's public 3D model and aerial photos, plus OpenStreetMap, may be reused with credit.
-- **Small ground photos first, sharp ones only near the plane.** The first load stays at about 100 MB. The four tiles nearest you then get photos about twice as sharp.
+- **Small ground photos first, sharp ones only near the plane.** The first load stays at about 110 MB. The four tiles nearest you then get photos about twice as sharp.
 - **Ready-made graphics-chip photos where the chip can read them.** Unpacking a normal photo froze the picture. With ASTC files (others get WebP), the longest freeze in a simulated iPad fell from 0.72 s to 0.09 s (0.07 s with no sharp photos at all).
 - **A steady 60 frames a second.** On 120 Hz screens the game draws every second refresh, because an even rhythm looks smoother than a faster, uneven one. When it cannot keep up it lowers its resolution, and undoes that if it does not help. A switch in the settings lifts the cap for faster screens.
 - **Extra detail only outside the ring area.** Docks, tanks, trains and boats fill the outer areas. Between the rings only cars were added, which a plane cannot hit. Buildings and crash heights there stay as they were, so old race times still count.
 - **Cars are read from the aerial photos.** A small network learned what a car looks like from 350 cars marked by hand. They are drawn only near the plane and sink into the photo, which shows them too, farther away.
+- **Streets drawn from map lines, not from the photo.** The photo has its own shadows, burnt in nearly black. So the game draws the streets from above into a small picture that follows the plane, and the ground looks up road, sidewalk and paint there. That costs a few texture reads and no extra 3D shapes.
 - **Sound effects made in code.** No files or licences to manage, and engine, wind and water follow your flying.
 - **Flight has no drawing or browser code.** It can be tested alone. The tests cover only what would really hurt if it broke: steering, crashes and skimming the ground.
 
@@ -84,6 +85,7 @@ flowchart TD
 | `src/landmarks.js` | the ten places |
 | `src/math.js` | small matrix helpers |
 | `data/cars.bin` | 102,000 cars, 12 bytes each |
+| `tools/garages.json`, `tools/bridges.json` | outlines of parking garages, so they are drawn as open decks, and the roads on bridges |
 | `data/photos/` | small ground photos, sky and water mask |
 | `data/sharp/` | sharp ground photos, 3072 px: `.ktx` for chips that read ASTC, `.webp` for the rest |
 | `tools/outskirts.py` | the extra detail outside the ring area, used by `export_city.py` |
@@ -106,6 +108,12 @@ blender -b --factory-startup --python-exit-code 1 -P tools/export_photos.py -- "
 blender -b --factory-startup --python-exit-code 1 -P tools/export_photos.py -- "$PWD" $SCENE x merge
 ```
 
+The streets need only Python and the internet, not the scene. This asks OpenStreetMap for the newest map and writes `data/streets.bin`, `tools/garages.json` and `tools/bridges.json`:
+
+```bash
+python3 tools/export_streets.py "$PWD"
+```
+
 After new sharp photos, remake the `.ktx` files from the `.webp` files. This needs Xcode's TextureConverter.
 
 ```bash
@@ -118,4 +126,4 @@ sh tools/export_ktx.sh
 - Sound effects: made by the game itself
 - Buildings, terrain, aerial photos and street trees: City of Boston 3D model, 2023 orthophotos and tree list (PDDL)
 - Ground, roof heights, raised roads and trees outside the ring area: USGS 3D Elevation Program, 2021 lidar (public domain)
-- Buildings outside Boston, land outline, park trees, tanks, ships and car parks: © OpenStreetMap contributors (ODbL), https://www.openstreetmap.org/copyright
+- Streets, buildings outside Boston, land outline, park trees, tanks, ships and car parks: © OpenStreetMap contributors (ODbL), https://www.openstreetmap.org/copyright

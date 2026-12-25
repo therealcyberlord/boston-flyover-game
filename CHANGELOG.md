@@ -6,6 +6,7 @@ Newest version first, in plain words. The version players have now is marked "pu
 
 **Better**
 
+- Streets are real asphalt now, with sidewalks, curbs, lane lines and crosswalks, where there was a dark blue blur.
 - Water moves: the Charles drifts toward the harbor, wind waves and gusts cross it, and foam laps at the banks.
 
 ## 1.1 (public since 25 December 2026)

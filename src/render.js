@@ -31,10 +31,15 @@ const PHOTO = 0,
   NOISE = 2,
   WET = 3,
   NEAR = 4,
-  FAR = 5; // texture slots
+  FAR = 5,
+  STREETS = 6,
+  STREETS_FAR = 7,
+  ASPHALT = 8; // texture slots
 const NEAR_HALF = 700,
   FAR_HALF = 5400;
 const CITY = { x0: -3810, y0: -3810, w: 9144, h: 7620 };
+const STREET_HALF = 240, // metres: half the side of the sharp street map that follows the plane
+  STREET_AHEAD = 140;
 const WET_W = 1536,
   WET_H = 1280;
 const TREE_NEAR = 260,
@@ -121,7 +126,7 @@ export async function loadCity(canvas, onProgress, light) {
   const M = await (await get('manifest.json')).json();
   const names = Object.keys(M.tiles);
   let done = 0;
-  const total = names.length * 2 + 7;
+  const total = names.length * 2 + 8;
   const bin = async (p) => {
     const b = await (await get(p)).arrayBuffer();
     onProgress(++done / total);
@@ -177,7 +182,7 @@ export async function loadCity(canvas, onProgress, light) {
       }),
     );
   };
-  let flat, wetPixels, treeData, treeModels, sprawlData, carData;
+  let flat, wetPixels, treeData, treeModels, sprawlData, carData, streetData;
   await Promise.all([
     inTurn(names, 4, async (n) => addTile(n, await bin(`tiles/${n}.bin`))),
     inTurn(names, 3, async (n) => {
@@ -190,6 +195,7 @@ export async function loadCity(canvas, onProgress, light) {
     bin('treemodels.bin').then((b) => (treeModels = new Float32Array(b))),
     bin('sprawl.bin').then((b) => (sprawlData = b)),
     bin('cars.bin').then((b) => (carData = b)),
+    bin('streets.bin').then((b) => (streetData = b)),
     pic('sky.jpg').then((b) => {
       texture(SKY, gl.SRGB8_ALPHA8, gl.RGBA, b, gl.REPEAT);
       b.close();
@@ -393,7 +399,7 @@ export async function loadCity(canvas, onProgress, light) {
   const beamVao = vao([[0, 2, F32, false, 8, 0, buffer(new Float32Array([-1, 0, 1, 0, 1, 1, -1, 0, 1, 1, -1, 1]))]]);
 
   const P = Object.fromEntries(
-    ['building', 'ground', 'farLand', 'sea', 'tree', 'car', 'sprawl', 'sky', 'solid', 'beam', 'foam', 'spray', 'depth', 'treeDepth', 'heights'].map((k) => [
+    ['building', 'ground', 'farLand', 'sea', 'tree', 'car', 'sprawl', 'sky', 'solid', 'beam', 'foam', 'spray', 'depth', 'treeDepth', 'heights', 'street', 'asphalt'].map((k) => [
       k,
       program(S[k]),
     ]),
@@ -431,6 +437,11 @@ export async function loadCity(canvas, onProgress, light) {
     gl.uniform1i(p.u.uPhoto, PHOTO);
     gl.uniform4fv(p.u.uWetBox, wetBox);
   }
+
+  gl.useProgram(P.ground.p);
+  gl.uniform1i(P.ground.u.uStreets, STREETS);
+  gl.uniform1i(P.ground.u.uStreetsFar, STREETS_FAR);
+  gl.uniform1i(P.ground.u.uAsphalt, ASPHALT);
 
   const box = (u, lo, span) => {
     gl.uniform3fv(u.uLo, lo);
@@ -552,6 +563,74 @@ export async function loadCity(canvas, onProgress, light) {
     nearShadow = shadowMap(NEAR, NEAR_HALF);
   castShadows(farShadow, 760, 0);
 
+  // ---------- streets: one coarse map for the whole city, one sharp map that follows the plane ----------
+  const canvasMap = (slot, w, h, wrap) => {
+    const tex = blank(slot, wrap, wrap),
+      fb = gl.createFramebuffer();
+    gl.texStorage2D(gl.TEXTURE_2D, Math.floor(Math.log2(Math.max(w, h))) + 1, gl.RGBA8, w, h);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    return { fb, slot, w, h, at: [1e9, 1e9] };
+  };
+  const paint = (map, drawIt) => {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, map.fb);
+    gl.viewport(0, 0, map.w, map.h);
+    gl.disable(gl.DEPTH_TEST);
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    drawIt();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.activeTexture(gl.TEXTURE0 + map.slot);
+    gl.generateMipmap(gl.TEXTURE_2D);
+  };
+  const pieces = new Float32Array(streetData), // sorted south to north, none longer than 40 m
+    streetB = buffer(streetData),
+    streetVao = vao([[0, 2, F32, false, 8, 0, buffer(new Float32Array([-1, -1, 1, -1, 1, 1, -1, -1, 1, 1, -1, 1]))]]);
+  /** The first piece that starts north of y. */
+  const pieceAt = (y) => {
+    let lo = 0,
+      hi = pieces.length / 6;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (pieces[mid * 6 + 1] < y) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo;
+  };
+  const castStreets = (map, x, y, halfW, halfH, ramp) => {
+    map.at = [x, y];
+    paint(map, () => {
+      gl.useProgram(P.street.p);
+      gl.uniform4f(P.street.u.uMap, x, y, 1 / halfW, 1 / halfH);
+      gl.uniform2f(P.street.u.uRamp, ramp, S.STREET_RAMP.paint);
+      gl.enable(gl.BLEND);
+      gl.blendEquation(gl.MAX); // where streets overlap, the point is as far inside as the deepest of them says
+      gl.bindVertexArray(streetVao);
+      const reach = halfH + 40 + 25, // a piece and its width
+        first = pieceAt(y - reach);
+      gl.bindBuffer(gl.ARRAY_BUFFER, streetB);
+      for (const [slot, size, at] of [
+        [1, 4, 0],
+        [2, 2, 16],
+      ]) {
+        gl.enableVertexAttribArray(slot);
+        gl.vertexAttribPointer(slot, size, F32, false, 24, first * 24 + at);
+        gl.vertexAttribDivisor(slot, 1);
+      }
+      gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, pieceAt(y + reach) - first);
+      gl.blendEquation(gl.FUNC_ADD);
+      gl.disable(gl.BLEND);
+    });
+  };
+  const farStreets = canvasMap(STREETS_FAR, light ? 2048 : 4096, light ? 1707 : 3413, gl.CLAMP_TO_EDGE),
+    nearStreets = canvasMap(STREETS, 2048, 2048, gl.CLAMP_TO_EDGE);
+  castStreets(farStreets, CITY.x0 + CITY.w / 2, CITY.y0 + CITY.h / 2, CITY.w / 2, CITY.h / 2, S.STREET_RAMP.far);
+  paint(canvasMap(ASPHALT, 1024, 1024, gl.REPEAT), () => {
+    gl.useProgram(P.asphalt.p);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  });
+
   // ---------- sharp photos for the ground near the plane ----------
   const sharp = new Map(), // tile name -> texture
     broken = new Set();
@@ -614,6 +693,9 @@ export async function loadCity(canvas, onProgress, light) {
       l = Math.hypot(dir[0], dir[1]) || 1,
       ahead = [eye[0] + (dir[0] / l) * 330, eye[1] + (dir[1] / l) * 330];
     if (Math.hypot(ahead[0] - nearShadow.at[0], ahead[1] - nearShadow.at[1]) > 140) castShadows(nearShadow, ...ahead);
+    const sx = eye[0] + (dir[0] / l) * STREET_AHEAD,
+      sy = eye[1] + (dir[1] / l) * STREET_AHEAD;
+    if (Math.hypot(sx - nearStreets.at[0], sy - nearStreets.at[1]) > 60) castStreets(nearStreets, sx, sy, STREET_HALF, STREET_HALF, S.STREET_RAMP.near);
 
     const cam = look(eye, dir, [0, 0, 1], view.roll),
       tan = Math.tan(view.fov / 2),
@@ -640,6 +722,7 @@ export async function loadCity(canvas, onProgress, light) {
       gl.uniform1i(u.uShFar, FAR);
       gl.uniformMatrix4fv(u.uShNearM, false, nearShadow.m);
       gl.uniformMatrix4fv(u.uShFarM, false, farShadow.m);
+      gl.uniform3f(u.uStreetBox, ...nearStreets.at, 0.5 / STREET_HALF);
       return u;
     };
     const photo = (tile, u) => {
