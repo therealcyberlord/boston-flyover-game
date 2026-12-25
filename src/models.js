@@ -59,6 +59,35 @@ export function car() {
   return new Float32Array(o);
 }
 
+/**
+ * A person, 1.75 m tall, facing +x. Each vertex is position, normal, what it is (0 skin, 1 top, 2 trousers, 3 hair, 4 the shadow on the ground)
+ * and how far it swings with each step (8 numbers). In the shadow, x runs along it and y across.
+ */
+export function person() {
+  const o = [0, -1, 1, -1, 1, 1, 0, -1, 1, 1, 0, 1].flatMap((v, i, a) => (i % 2 ? [] : [v, a[i + 1], 0, 0, 0, 1, 4, 0]));
+  // six-sided, through the rings [z, half depth, half width, x]
+  const tube = (y, part, swing, rings) => {
+    const at = ([z, a, b, x = 0], k) => {
+      const t = (k / 6) * 2 * Math.PI;
+      return [x + Math.cos(t) * a, y + Math.sin(t) * b, z, ...norm([Math.cos(t) / a, Math.sin(t) / b, 0]), part, swing];
+    };
+    for (let i = 0; i + 1 < rings.length; i++)
+      for (let k = 0; k < 6; k++) {
+        const q = [at(rings[i], k), at(rings[i], k + 1), at(rings[i + 1], k + 1), at(rings[i + 1], k)];
+        for (const j of [0, 1, 2, 0, 2, 3]) o.push(...q[j]);
+      }
+  };
+  for (const side of [-1, 1]) {
+    tube(side * 0.09, 2, side, [[0, 0.09, 0.05, 0.03], [0.1, 0.055, 0.05], [0.88, 0.09, 0.085]]); // prettier-ignore
+    tube(side * 0.21, 1, -side * 0.8, [[0.82, 0.04, 0.035], [1.36, 0.06, 0.055], [1.45, 0.04, 0.02]]); // prettier-ignore
+    tube(side * 0.21, 0, -side * 0.8, [[0.72, 0.03, 0.02], [0.82, 0.035, 0.03]]);
+  }
+  tube(0, 1, 0, [[0.82, 0.115, 0.165], [1.15, 0.105, 0.15], [1.38, 0.12, 0.21], [1.46, 0.09, 0.17], [1.5, 0.05, 0.06]]); // prettier-ignore
+  tube(0, 0, 0, [[1.48, 0.05, 0.05], [1.56, 0.085, 0.065, 0.01], [1.64, 0.1, 0.078, 0.01]]);
+  tube(0, 3, 0, [[1.6, 0.095, 0.085, -0.01], [1.7, 0.095, 0.08, -0.005], [1.76, 0.01, 0.01]]);
+  return new Float32Array(o);
+}
+
 export function seaplane() {
   const o = [];
   // body, nose to the right (+x): [x, y, z, half width, half height]

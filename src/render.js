@@ -1,7 +1,8 @@
 // Loads the exported city and draws it with plain WebGL2.
 import * as S from './shaders.js';
 import { mul, perspective, ortho, look, pose, frustum, sees, norm, dot, cross } from './math.js';
-import { seaplane, propeller, ring, car } from './models.js';
+import { seaplane, propeller, ring, car, person } from './models.js';
+import { newPeople } from './people.js';
 import { newTraffic, dress } from './traffic.js';
 import { foamStrip, sprayPoints } from './wake.js';
 
@@ -48,6 +49,7 @@ const TREE_NEAR = 180,
   TREE_MID = 600, // metres: a ragged edge of sprigs, then fewer and larger ones, then only the round body
   TREE_FAR = 2200; // from here on half of the trees is enough
 const TRIM_FAR = 1000; // a cornice is thinner than a pixel by then
+const PEOPLE_FAR = 420; // the person shader has shrunk them away by then
 const CAR_FAR = 650; // the car shader has sunk them flat by then
 
 /**
@@ -471,7 +473,7 @@ export async function loadCity(canvas, onProgress, light) {
   const beamVao = vao([[0, 2, F32, false, 8, 0, buffer(new Float32Array([-1, 0, 1, 0, 1, 1, -1, 0, 1, 1, -1, 1]))]]);
 
   const P = Object.fromEntries(
-    ['building', 'ground', 'farLand', 'sea', 'tree', 'car', 'sprawl', 'sky', 'solid', 'beam', 'foam', 'spray', 'depth', 'treeDepth', 'heights', 'street', 'asphalt'].map((k) => [
+    ['building', 'ground', 'farLand', 'sea', 'tree', 'car', 'person', 'sprawl', 'sky', 'solid', 'beam', 'foam', 'spray', 'depth', 'treeDepth', 'heights', 'street', 'asphalt'].map((k) => [
       k,
       program(S[k]),
     ]),
@@ -777,6 +779,18 @@ export async function loadCity(canvas, onProgress, light) {
       [5, 1, F32, false, 32, 28, trafficB, 1],
     ]);
 
+  const people = newPeople(new Float32Array(streetData), heightAt, isWater, light ? 0.5 : 1),
+    personMesh = person(),
+    personB = buffer(personMesh),
+    peopleB = gl.createBuffer(),
+    peopleVao = vao([
+      [0, 3, F32, false, 32, 0, personB],
+      [1, 3, F32, false, 32, 12, personB],
+      [2, 2, F32, false, 32, 24, personB],
+      [3, 4, F32, false, 28, 0, peopleB, 1],
+      [4, 3, F32, false, 28, 16, peopleB, 1],
+    ]);
+
   /** view: { eye, dir, roll, fov, time, scale (share of full sharpness), plane or null, inside, wake, rings: [{ x, y, z, near }] } */
   function draw(view) {
     const dpr = Math.min(devicePixelRatio, 2) * view.scale,
@@ -886,6 +900,18 @@ export async function loadCity(canvas, onProgress, light) {
       gl.bindBuffer(gl.ARRAY_BUFFER, trafficB);
       gl.bufferData(gl.ARRAY_BUFFER, driving, gl.STREAM_DRAW);
       gl.drawArraysInstanced(gl.TRIANGLES, 0, 60, driving.length / 8);
+    }
+
+    const crowd = people(within(PEOPLE_FAR), view.time);
+    if (crowd.length) {
+      use(P.person);
+      gl.bindVertexArray(peopleVao);
+      gl.bindBuffer(gl.ARRAY_BUFFER, peopleB);
+      gl.bufferData(gl.ARRAY_BUFFER, crowd, gl.STREAM_DRAW);
+      gl.enable(gl.BLEND); // for their shadows
+      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+      gl.drawArraysInstanced(gl.TRIANGLES, 0, personMesh.length / 8, crowd.length / 7);
+      gl.disable(gl.BLEND);
     }
 
     const moving = [...nearTrees, ...midTrees, farTrees];

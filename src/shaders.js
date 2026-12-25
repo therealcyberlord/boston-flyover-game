@@ -440,6 +440,43 @@ void main(){
 }`,
 };
 
+// people: one mesh that walks, placed by people.js
+export const person = {
+  vs:
+    HEAD +
+    `
+layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNor; layout(location=2) in vec2 aPart;
+layout(location=3) in vec4 aAt; layout(location=4) in vec3 aWalk;
+uniform mat4 uVP; uniform vec3 uCam, uSun; out vec3 vP; out vec3 vN; out vec2 vQ; flat out vec4 fC;
+float pick(float n){ return fract(sin(n*91.7+aWalk.z*417.3)*4375.85); }
+void main(){
+  float k=1.-smoothstep(330.,420.,distance(uCam,aAt.xyz)), size=.9+.17*pick(1.), a=aAt.w;    // far ones shrink away
+  mat2 m=mat2(cos(a),sin(a),-sin(a),cos(a)); vec3 p=aPos;
+  if(aPart.x>3.5){ vec2 d=normalize(uSun.xy); p=vec3(-d*p.x*1.7*size*length(uSun.xy)/uSun.z+vec2(-d.y,d.x)*p.y*.24,.1); vN=vec3(0,0,1); }
+  else {
+    float hip=aPart.x>1.5&&aPart.x<2.5?.88:1.42, t=sin(aWalk.x)*aPart.y*.48*aWalk.y; p.x+=(hip-p.z)*sin(t); p.z=hip-(hip-p.z)*cos(t);
+    if(aPart.y==0.) p.z+=abs(cos(aWalk.x))*.03*aWalk.y;
+    p.xy=m*p.xy; p*=size; vN=vec3(m*aNor.xy,.25);
+  }
+  vP=aAt.xyz+p*k; vQ=aPos.xy;
+  float w=pick(2.), h=pick(3.), g=pick(4.);
+  vec3 top=h<.3?vec3(.02,.025,.035):h<.45?vec3(.55,.54,.5):h<.6?vec3(.18,.19,.2):h<.72?vec3(.03,.07,.2):h<.8?vec3(.35,.03,.03):h<.88?vec3(.05,.13,.08):h<.95?vec3(.33,.23,.12):vec3(.55,.3,.04);
+  vec3 low=g<.4?vec3(.03,.045,.09):g<.75?vec3(.018):g<.9?vec3(.27,.21,.14):vec3(.13);
+  vec3 skin=mix(vec3(.52,.32,.22),vec3(.075,.038,.022),w*w), hair=pick(5.)<.7?vec3(.018,.012,.009):pick(6.)<.6?vec3(.16,.09,.04):vec3(.3,.28,.26);
+  fC=vec4(aPart.x<.5?skin:aPart.x<1.5?top*(.8+.4*pick(7.)):aPart.x<2.5?low:hair,aPart.x>3.5?1.:0.);
+  gl_Position=k>0.?uVP*vec4(vP,1.):vec4(0.);
+}`,
+  fs:
+    HEAD +
+    COMMON +
+    `
+in vec3 vP; in vec3 vN; in vec2 vQ; flat in vec4 fC;
+void main(){
+  if(fC.a>.5){ o=vec4(0.,0.,0.,.5*shadow(vP,vec3(0,0,1))*(1.-smoothstep(.35,1.,abs(vQ.y)))*(1.-smoothstep(.75,1.,vQ.x))); return; }
+  finish(light(vP,normalize(vN),normalize(uCam-vP),fC.rgb,.8,0.,.3,1.),vP);
+}`,
+};
+
 export const sprawl = {
   vs:
     HEAD +
