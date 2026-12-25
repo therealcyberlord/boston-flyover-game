@@ -93,6 +93,7 @@ flowchart TD
 | `data/photos/` | small ground photos, sky and water mask |
 | `data/sharp/` | sharp ground photos, 3072 px: `.ktx` for chips that read ASTC, `.webp` for the rest |
 | `tools/outskirts.py` | the extra detail outside the ring area, used by `export_city.py` |
+| `tools/plant_islands.js` | trees for the islands off the Hatch Shell: run it once after every `export_city.py` |
 | `tools/scanned.py` | ground, roof heights, missing buildings, raised roads and trees from a 2021 laser scan |
 | `tools/trucks.json` | trucks, trailers, buses and containers, found on the photos and checked by eye |
 | `tools/car_finder.py` | finds cars in the photos, used by `export_cars.py`; it learned from the cars marked in `tools/cars.json` |

@@ -4,6 +4,10 @@ Newest version first, in plain words. The version players have now is marked "pu
 
 ## Next (not public yet)
 
+**New**
+
+- The two narrow islands off the Hatch Shell have trees instead of being bare green strips.
+
 **Better**
 
 - The picture gets a little softer where the city is dense, so flying stays smooth, and sharp again after.
