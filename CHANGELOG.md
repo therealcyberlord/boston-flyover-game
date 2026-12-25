@@ -2,7 +2,7 @@
 
 Newest version first, in plain words. The version players have now is marked "public".
 
-## 1.1 (not published yet)
+## 1.1 (public since 25 December 2026)
 
 The places outside the ring area now look like the real ones, and cars stand on the streets everywhere.
 
@@ -39,7 +39,7 @@ The places outside the ring area now look like the real ones, and cars stand on 
 
 - The rings, the flying and the buildings between the rings. You cannot hit the cars, so best times from 1.0 still count.
 
-## 1.0 (public since 23 December 2026)
+## 1.0 (23 to 25 December 2026)
 
 The first version.
 
