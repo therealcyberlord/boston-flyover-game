@@ -212,6 +212,11 @@ export async function loadCity(canvas, onProgress, light) {
     }
     texture(NOISE, gl.RGBA8, gl.RGBA, d, gl.REPEAT, gl.REPEAT);
   }
+  for (const slot of [SKY, NOISE, WET]) {
+    // water reads these blurred: without this the small copies show their square pixels
+    gl.activeTexture(gl.TEXTURE0 + slot);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+  }
 
   // ---------- flat layers, filler city, trees, plane ----------
   const F32 = gl.FLOAT,
@@ -421,7 +426,7 @@ export async function loadCity(canvas, onProgress, light) {
       M.solids.flatMap((s) => [s[2], s[3]]),
     );
   }
-  for (const p of [P.building, P.ground, P.farLand]) {
+  for (const p of [P.building, P.ground, P.farLand, P.sea]) {
     gl.useProgram(p.p);
     gl.uniform1i(p.u.uPhoto, PHOTO);
     gl.uniform4fv(p.u.uWetBox, wetBox);
@@ -627,6 +632,7 @@ export async function loadCity(canvas, onProgress, light) {
       gl.uniform3fv(u.uSun, SUN);
       gl.uniform3fv(u.uPlane, pl ? [pl.x, pl.y, pl.z] : [0, 0, -999]);
       gl.uniform1f(u.uTime, view.time);
+      gl.uniform1i(u.uLight, light); // calmer, cheaper water
       gl.uniform1i(u.uSky, SKY);
       gl.uniform1i(u.uNoise, NOISE);
       gl.uniform1i(u.uWet, WET);

@@ -2,6 +2,12 @@
 
 Newest version first, in plain words. The version players have now is marked "public".
 
+## Next (not public yet)
+
+**Better**
+
+- Water moves: the Charles drifts toward the harbor, wind waves and gusts cross it, and foam laps at the banks.
+
 ## 1.1 (public since 25 December 2026)
 
 The places outside the ring area now look like the real ones, and cars stand on the streets everywhere.

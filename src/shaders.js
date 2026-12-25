@@ -14,7 +14,7 @@ uniform vec3 uCam, uSun, uPlane;
 uniform sampler2D uSky, uNoise, uWet;
 uniform sampler2DShadow uShNear, uShFar;
 uniform mat4 uShNearM, uShFarM;
-uniform float uTime;
+uniform float uTime; uniform bool uLight;
 const float PI=3.14159265;
 const vec3 SUNC=vec3(1.,.93,.84)*1.04;
 const vec3 HSUN=vec3(.425,.452,.442), HSIDE=vec3(.214,.253,.281), HAWAY=vec3(.263,.313,.342);
@@ -58,14 +58,36 @@ vec3 light(vec3 p,vec3 n,vec3 v,vec3 alb,float rough,float metal,float spec,floa
   float a=max(rough*rough,.02), h=max(dot(n,normalize(v+uSun)),0.), d=h*h*(a*a-1.)+1.;
   return c+F*min(a*a/(PI*d*d)*.8*nl*sh,4.);
 }
-vec3 water(vec3 p,vec3 v){
-  float dist=length(uCam-p), k=1./(1.+dist*.0016);
-  vec2 q=p.xy; float t=uTime;
-  vec2 g=(texture(uNoise,q*.0011+t*.0009).rg-.5)*.9+(texture(uNoise,q*.0043-t*.0022).gb-.5)+(texture(uNoise,q*.021+vec2(t*.009,-t*.006)).br-.5)*.7;
-  vec3 n=normalize(vec3(g*.16*k,1.)); vec3 r=reflect(-v,n); r.z=abs(r.z);
-  float F=.02+.98*pow(1.-max(dot(n,v),0.),5.); float sh=shadow(p,vec3(0,0,1));
-  vec3 c=vec3(.006,.022,.028)*(.5+sh)+env(r,.08+.12*(1.-k))*F;
-  return c+SUNC*sh*min(pow(max(dot(r,uSun),0.),mix(90.,420.,k))*1.6,3.)*(F+.05);
+vec2 waves(vec2 q,vec2 d,float len){                         // slopes of one train of wind waves: noise stretched along the crests, long waves run faster, as on real water
+  vec2 e=vec2(-d.y,d.x), h=texture(uNoise,vec2(dot(q,d)-uTime*1.25*sqrt(len),dot(q,e)*.5)/(len*128.)).rg-.5;
+  return d*h.x+e*h.y*.5;
+}
+vec3 water(vec3 p,vec3 v,vec2 wq){                           // wq: where p is on the wet map
+  float sh=shadow(p,vec3(0,0,1));
+  if(v.z>.01) p=uCam-v*(uCam.z-.45)/v.z;                      // the ground model has steps in the river: look through them at the flat water
+  float dist=length(uCam-p), k=1./(1.+dist*.0016), t=uTime; vec2 q=p.xy, b=abs(wq-.5);
+  float open=mix(smoothstep(.5,.98,textureLod(uWet,wq,5.5).r),1.,smoothstep(.46,.5,max(b.x,b.y)));   // 0 at the bank, 1 from some 60 m out and beyond the map
+  float harbour=smoothstep(300.,1100.,q.x);
+  vec2 wind=texture(uNoise,(q-vec2(4.,-1.2)*t)*vec2(3.1e-5,4.7e-5)).rg; float gust=smoothstep(.25,.75,wind.x);   // gusts wander over the water and roughen it
+  // the current, slower along the banks: two copies of the ripples take turns, so neither is seen to stretch or jump back
+  vec2 flow=mix(vec2(1.4,.79),vec2(.5,-.4),harbour)*(.15+.85*open); float f=fract(t/8.), m=abs(f*2.-1.);
+  vec2 g=mix(texture(uNoise,(q-flow*8.*(f-.5))*.0026).rg,texture(uNoise,(q-flow*8.*(fract(f+.5)-.5))*.0026+.37).ba,m)-.5;
+  g/=sqrt(m*m+(1.-m)*(1.-m));                                // a blend of two is flatter than one: keep the height steady
+  g+=waves(q,vec2(.99,.14),6.)*.7+waves(q,vec2(.72,-.69),2.7)*.8;
+  if(!uLight) g+=waves(q,vec2(.90,-.44),.6)*1.3;
+  g*=mix(.35,1.,open)*(.5+.8*gust)*.15;
+  vec2 a=vec2(dot(q,vec2(.19,-.05)),dot(q,vec2(.13,-.19)))-t*vec2(1.39,1.5)+wind*9.;   // swell from passing ships
+  g+=(vec2(.97,-.25)*cos(a.x)+vec2(.56,-.83)*cos(a.y))*.018*open*(.3+.7*harbour);
+  vec3 n=normalize(vec3(g*k,1.)); vec3 r=reflect(-v,n); r.z=abs(r.z);
+  float F=.02+.98*pow(1.-max(dot(n,v),0.),5.);
+  vec3 c=mix(vec3(.007,.017,.016),mix(vec3(.006,.024,.028),vec3(.005,.021,.031),harbour),open)*(.5+sh)*(1.+dot(g,uSun.xy)*2.5)+env(r,.45)*F;   // blurred past the photo's compression squares, which show as hard-edged patches
+  c+=SUNC*sh*min(pow(max(dot(r,uSun),0.),mix(90.,420.,k))*1.6,3.)*(F+.05);
+  float near=1.-smoothstep(200.,600.,dist);
+  if(near>0.&&open<.9&&!uLight){                              // a thin line of foam laps at the bank
+    float e=(textureLod(uWet,wq,2.).r-.5)*7., w=n2(q*.12);
+    c+=vec3(.15,.17,.17)*(.3+sh)*near*(1.-smoothstep(.0,.4,abs(e-1.1-.6*sin(t*.9+w*14.))))*smoothstep(.4,.65,n2(q*1.7+t*.2)*.5+n2(q*5.3-t*.3)*.5);
+  }
+  return c;
 }
 vec3 film(vec3 c){                                            // AgX, medium-high contrast, as in the film
   const mat3 A=mat3(.6274,.0691,.0164,.3293,.9195,.0880,.0433,.0113,.8956), B=mat3(1.6605,-.1246,-.0182,-.5876,1.1329,-.1006,-.0728,-.0083,1.1187);
@@ -172,9 +194,9 @@ void main(){ vP=uLo+uSpan*aPos; vN=octa(aNor); gl_Position=uVP*vec4(vP,1.); }`,
     `
 in vec3 vP; in vec3 vN; uniform sampler2D uPhoto; uniform vec3 uBox; uniform vec4 uWetBox;
 void main(){
-  vec3 v=normalize(uCam-vP), c=grain(uPhoto,(vP.xy-uBox.xy)*uBox.z,uBox.z,vP); float wet=smoothstep(.35,.65,texture(uWet,(vP.xy-uWetBox.xy)*uWetBox.zw).r);
+  vec3 v=normalize(uCam-vP), c=grain(uPhoto,(vP.xy-uBox.xy)*uBox.z,uBox.z,vP); vec2 wq=(vP.xy-uWetBox.xy)*uWetBox.zw; float wet=smoothstep(.35,.65,texture(uWet,wq).r);
   vec3 col=light(vP,normalize(vN),v,c,.85,0.,.3,1.);
-  finish(wet>0.?mix(col,water(vP,v),wet):col,vP);
+  finish(wet>0.?mix(col,water(vP,v,wq),wet):col,vP);
 }`,
 };
 
@@ -197,7 +219,12 @@ export const sea = {
     HEAD +
     COMMON +
     `
-in vec3 vP; in vec3 vN; void main(){ finish(water(vP,normalize(uCam-vP)),vP); }`,
+in vec3 vP; in vec3 vN; uniform vec4 uWetBox;
+void main(){
+  vec2 wq=(vP.xy-uWetBox.xy)*uWetBox.zw, b=abs(wq-.5); float e=max(b.x,b.y);
+  if(vP.z<.4&&e+2.*fwidth(e)<.499) discard;                    // the open sea runs under the city too, where the ground covers all of it
+  finish(water(vP,normalize(uCam-vP),wq),vP);
+}`,
 };
 
 const TREE_VS = `
