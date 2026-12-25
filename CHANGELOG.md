@@ -11,20 +11,26 @@ The places outside the ring area now look like the real ones.
 - The container port has stacks of containers, harbor cranes and yard cranes.
 - The docks, rail yards and marinas have trains, trucks and boats.
 - About 45,000 parked cars stand where the aerial photos show them.
+- About 1,000 trucks, trailers, buses and containers stand at warehouses, bus yards and piers.
 - The airport has parked planes and a proper control tower.
 - New landmarks to spot: the Bunker Hill Monument, the ship USS Constitution, the Citgo sign, MIT's Stata Center and the lattice domes in Chelsea.
 - Thousands of houses and trees were added in the towns around Boston.
+- Raised highways and rail lines now stand on pillars instead of being painted on the ground.
 
 **Better**
 
+- When you fly low, streets, roofs and grass show fine detail instead of a blur. This is the one change you also see between the rings.
 - Fenway Park has its green walls and light towers.
 - MIT has pale stone walls and its big dome.
+- Outside the ring area, building heights and trees now follow a laser scan of the city, and hundreds of missing buildings were added.
 - Fuel tanks, chimneys and silos are round, no longer brick blocks.
 - Warehouses have plain metal walls and loading doors.
 
 **Fixed**
 
 - Houses no longer float in the haze or stand in the harbor.
+- Hills north-west of the ring area are no longer flat.
+- Towers that were planned but never built are gone.
 - The blank grey patch by the train yard north of the river now shows the real ground.
 - The black and striped roofs at the airport are gone.
 - Houses no longer stand on the ends of the runways or in parks.
