@@ -17,7 +17,7 @@ const BUSY = [
   [0, -170, 260], // Boston Common
 ];
 // the paths of Boston Common, read off the aerial photo
-const PARK = [
+export const PARK = [
   [[-248, -112], [-162, -186], [-120, -218], [-91, -240], [-66, -256], [-15, -281]],
   [[-169, -71], [-165, -183]],
   [[-117, -125], [-162, -186], [-203, -249]],

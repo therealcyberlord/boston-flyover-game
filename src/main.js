@@ -214,7 +214,7 @@ function setPlaying(on) {
 function showSettings(on) {
   document.body.classList.toggle('settings', on);
   document.querySelector('h1').style.animation = 'none'; // or the title rises again each time the settings close
-  if (!coarse) $(on ? 'rate' : 'settings').focus();
+  if (!coarse) $(on ? 'night' : 'settings').focus();
 }
 
 function note(title, small, text, time) {
@@ -404,6 +404,7 @@ function frame(now) {
   const VP = city.draw({
     ...(started ? camera(dt) : menu),
     time,
+    night: $('night').checked,
     scale,
     plane,
     inside: started && inside,

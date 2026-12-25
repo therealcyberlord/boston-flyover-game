@@ -77,6 +77,21 @@ function timetable({ n, stops, ahead }, cars, shift) {
   return null;
 }
 
+/** The roads on bridges, which streets.bin leaves out, as rows like its own: x and y of both ends, half the width, kind 0. */
+export function bridges(data) {
+  const v = new DataView(data),
+    count = v.getUint32(0, true),
+    out = [];
+  for (let r = 0, o = 4 + count * 8; r < count; r++) {
+    const n = v.getUint32(4 + r * 8, true),
+      at = (i) => [0, 2].map((k) => v.getUint16(o + i * 6 + k, true) * 0.15 - 3810),
+      width = (i) => v.getUint8(o + i * 6 + 4);
+    for (let i = 1; i < n; i++) if (width(i - 1) > 15 && width(i) > 15) out.push(...at(i - 1), ...at(i), ((width(i) & 15) * LANE) / 2 + 0.8, 0);
+    o += n * 6;
+  }
+  return new Float32Array(out);
+}
+
 /** The routes of traffic.bin, see tools/export_traffic.py. xyz has one row per second of driving. */
 export function readRoutes(data, heightAt, isWater) {
   const v = new DataView(data),

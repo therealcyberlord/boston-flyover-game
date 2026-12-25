@@ -2,6 +2,12 @@
 
 Newest version first, in plain words. The version players have now is marked "public".
 
+## Next (not public yet)
+
+**New**
+
+- Night: a switch in the settings turns the sun off and the city on. Windows light up in offices and homes, street lamps throw warm pools of light, cars drive with their lights on, and the T, the boats and the golden dome glow. Rooms have depth behind the glass, dark towers mirror the city, and bright lights glare. The lights shimmer on the water under a moon and stars.
+
 ## 1.3 (public since 25 December 2026)
 
 **New**

@@ -25,6 +25,8 @@ Each ring tells you about its landmark, and your best time for all ten is saved 
 On a phone or tablet, steer with the left stick, hold **Fast** or **Slow**, and drag to look around.
 The buttons at the top start over, turn sound on or off, change the view and pause.
 
+**Settings**, on the first screen and when paused, can turn day into night.
+
 ## Run it
 
 You need Python 3 and npm. There is nothing to install for the game itself.
@@ -74,6 +76,7 @@ flowchart TD
 - **Cars are read from the aerial photos.** A small network learned what a car looks like from 350 cars marked by hand. They are drawn only near the plane and sink into the photo, which shows them too, farther away.
 - **Streets drawn from map lines, not from the photo.** The photo has its own shadows, burnt in nearly black. So the game draws the streets from above into a small picture that follows the plane, and the ground looks up road, sidewalk and paint there. That costs a few texture reads and no extra 3D shapes.
 - **Building detail is painted on, trim is real.** Window frames, sills, bricks and doors are worked out per pixel, and only near the plane. Cornices, chimneys and roof boxes are real shapes, but only within 1 km and between the rings. You cannot crash into them, so old race times still count.
+- **Night is the same city with other light.** No map lists the street lamps, so the game sets one every 27 m along the streets, and draws their light once, from above, into a picture of the whole city. The ground, walls, trees and cars look their light up there, and the water its reflections, so some 25,000 lamps cost little. Moon shadows are left out: nobody sees them between the lamps. The finished picture is sharpened once, because small lights look soft when the resolution goes down, and bright lights get their glare in the same step. Rooms behind the glass are worked out from the angle you look in at, not built. Glass towers find their neighbours in the picture of the lamps, which also holds heights, so what they mirror is a soft shape and not a true image.
 - **Trees are mostly solid.** Each crown is a round body with leaves painted on, and only its ragged edge is see-through. Many see-through layers looked a little better close up but cost two to three times as much to draw.
 - **Sound effects made in code.** No files or licences to manage, and engine, wind and water follow your flying.
 - **Flight has no drawing or browser code.** It can be tested alone. The tests cover only what would really hurt if it broke: steering, crashes and skimming the ground.
@@ -87,6 +90,7 @@ flowchart TD
 | `src/models.js` | the seaplane, rings, cars, people, boats and trains |
 | `src/people.js` | where people walk |
 | `src/traffic.js` | where cars drive |
+| `src/lamps.js` | where street lamps stand |
 | `src/trains.js` | where the T runs |
 | `src/boats.js` | where boats go on the Charles |
 | `src/landmarks.js` | the ten places |

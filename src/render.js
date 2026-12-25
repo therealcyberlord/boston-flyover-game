@@ -4,8 +4,9 @@ import { mul, perspective, ortho, look, pose, frustum, sees, norm, dot, cross } 
 import { seaplane, propeller, ring, car, carShapes, person, sailboat, shell, harborBoats, wake, railcar } from './models.js';
 import { boats } from './boats.js';
 import { trains } from './trains.js';
-import { newPeople } from './people.js';
-import { newTraffic, dress } from './traffic.js';
+import { lamps } from './lamps.js';
+import { newPeople, PARK } from './people.js';
+import { newTraffic, dress, bridges } from './traffic.js';
 import { foamStrip, sprayPoints } from './wake.js';
 
 const lin = (h) =>
@@ -39,7 +40,9 @@ const PHOTO = 0,
   STREETS = 6,
   STREETS_FAR = 7,
   ASPHALT = 8,
-  LEAVES = 9; // texture slots
+  LEAVES = 9,
+  LAMPS = 10,
+  PICTURE = 11; // texture slots
 const NEAR_HALF = 700,
   FAR_HALF = 5400;
 const CITY = { x0: -3810, y0: -3810, w: 9144, h: 7620 };
@@ -57,7 +60,8 @@ const WATER = 0.45, // height of the river
   TRAINS_FAR = 2500;
 const PEOPLE_FAR = 420; // the person shader has shrunk them away by then
 const CAR_NEAR = [240, 110]; // cars closer than this have every detail; the second is for phones
-const CAR_FAR = 650; // the car shader has sunk them flat by then
+const CAR_FAR = 650, // the car shader has sunk them flat by then
+  LIGHTS_FAR = 1800; // but at night the lights of moving cars show from much farther
 
 /**
  * Each tile has a small ground photo, and a sharp one that is only loaded while the plane is near.
@@ -485,7 +489,7 @@ export async function loadCity(canvas, onProgress, light) {
   const beamVao = vao([[0, 2, F32, false, 8, 0, buffer(new Float32Array([-1, 0, 1, 0, 1, 1, -1, 0, 1, 1, -1, 1]))]]);
 
   const P = Object.fromEntries(
-    ['building', 'ground', 'farLand', 'sea', 'tree', 'car', 'nearCar', 'boat', 'person', 'sprawl', 'sky', 'solid', 'beam', 'foam', 'spray', 'depth', 'treeDepth', 'heights', 'street', 'asphalt'].map((k) => [
+    ['building', 'ground', 'farLand', 'sea', 'tree', 'car', 'nearCar', 'boat', 'person', 'sprawl', 'sky', 'solid', 'beam', 'foam', 'spray', 'depth', 'treeDepth', 'heights', 'street', 'asphalt', 'glow', 'headlight', 'pool', 'sharpen'].map((k) => [
       k,
       program(S[k]),
     ]),
@@ -780,6 +784,47 @@ export async function loadCity(canvas, onProgress, light) {
   const isWater = (x, y) =>
     isBuilt(x, y) && wetPixels[(Math.floor(((y - CITY.y0) / CITY.h) * WET_H) * WET_W + Math.floor(((x - CITY.x0) / CITY.w) * WET_W)) * 4] > 127;
 
+  // ---------- night: a map of the light that the street lamps throw on the ground, with the height of everything beside it for reflections in water and glass ----------
+  const lampAt = lamps(new Float32Array([...bridges(trafficData), ...PARK.flatMap((l) => l.slice(1).flatMap((p, i) => [...l[i], ...p, 2.4, 1])), ...pieces]), heightAt, isWater),
+    lampB = buffer(lampAt),
+    lampVao = vao([[0, 3, F32, false, 12, 0, lampB]]);
+  {
+    const skip = light ? 2 : 1,
+      [w, h] = [HW / skip, Math.floor(HH / skip)],
+      both = new Uint8Array(w * h * 2);
+    for (let j = 0, o = 1; j < h; j++) for (let i = 0; i < w; i++, o += 2) both[o] = Math.min(255, Math.max(0, heights[j * skip * HW + i * skip] / 64 - 10));
+    const tex = blank(LAMPS),
+      fb = gl.createFramebuffer();
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG8, w, h, 0, gl.RG, gl.UNSIGNED_BYTE, both);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+    gl.viewport(0, 0, w, h);
+    gl.disable(gl.DEPTH_TEST);
+    gl.colorMask(true, false, false, false);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE);
+    gl.useProgram(P.pool.p);
+    gl.uniform1f(P.pool.u.uSize, (48 * w) / CITY.w);
+    gl.bindVertexArray(lampVao);
+    gl.drawArrays(gl.POINTS, 0, lampAt.length / 3);
+    gl.disable(gl.BLEND);
+    gl.colorMask(true, true, true, true);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.deleteFramebuffer(fb);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+  }
+  const glowB = gl.createBuffer(),
+    glowVao = vao([
+      [0, 4, F32, false, 28, 0, glowB],
+      [1, 3, F32, false, 28, 16, glowB],
+    ]),
+    lampGlowB = buffer(new Float32Array(Array.from({ length: lampAt.length / 3 }, (_, i) => [...lampAt.subarray(i * 3, i * 3 + 3), 3.4, 1, ...(i % 5 ? [0.72, 0.4] : [0.85, 0.68])]).flat())),
+    lampGlowVao = vao([
+      [0, 4, F32, false, 28, 0, lampGlowB],
+      [1, 3, F32, false, 28, 16, lampGlowB],
+    ]);
+
   const traffic = newTraffic(trafficData, heightAt, isWater, light ? 0.6 : 1),
     trafficB = gl.createBuffer(),
     trafficVao = vao([
@@ -789,12 +834,17 @@ export async function loadCity(canvas, onProgress, light) {
       [3, 3, F32, false, 32, 0, trafficB, 1],
       [4, 4, F32, false, 32, 12, trafficB, 1],
       [5, 1, F32, false, 32, 28, trafficB, 1],
+    ]),
+    headlightVao = vao([
+      [0, 2, F32, false, 8, 0, buffer(new Float32Array([-1, -1, 1, -1, 1, 1, -1, -1, 1, 1, -1, 1]))],
+      [3, 3, F32, false, 32, 0, trafficB, 1],
+      [4, 4, F32, false, 32, 12, trafficB, 1],
     ]);
 
   const NEAR_CAR = CAR_NEAR[light ? 1 : 0],
     nearCars = carShapes().map(({ mesh, lamps }) => {
       const [shape, list] = [buffer(mesh), gl.createBuffer()];
-      const attrs = [[0, 3, F32, false, 28, 0, shape], [1, 3, F32, false, 28, 12, shape], [2, 1, F32, false, 28, 24, shape], [3, 3, F32, false, 28, 0, list, 1], [4, 4, F32, false, 28, 12, list, 1]];
+      const attrs = [[0, 3, F32, false, 28, 0, shape], [1, 3, F32, false, 28, 12, shape], [2, 1, F32, false, 28, 24, shape], [3, 3, F32, false, 32, 0, list, 1], [4, 4, F32, false, 32, 12, list, 1], [5, 1, F32, false, 32, 28, list, 1]];
       return { lamps, verts: mesh.length / 7, list, vao: vao(attrs), all: [] };
     }),
     carPlaces = new Uint16Array(carData),
@@ -822,7 +872,8 @@ export async function loadCity(canvas, onProgress, light) {
       [4, 3, F32, false, 28, 16, peopleB, 1],
     ]);
 
-  /** view: { eye, dir, roll, fov, time, scale (share of full sharpness), plane or null, inside, wake, rings: [{ x, y, z, near }] } */
+  let picture = {}; // a copy of the finished frame, to sharpen it at night
+  /** view: { eye, dir, roll, fov, time, night, scale (share of full sharpness), plane or null, inside, wake, rings: [{ x, y, z, near }] } */
   function draw(view) {
     const dpr = Math.min(devicePixelRatio, 2) * view.scale,
       w = Math.max(1, Math.round(canvas.clientWidth * dpr)),
@@ -831,7 +882,7 @@ export async function loadCity(canvas, onProgress, light) {
       canvas.width = w;
       canvas.height = h;
     }
-    const { eye, dir } = view,
+    const { eye, dir, night } = view,
       l = Math.hypot(dir[0], dir[1]) || 1,
       ahead = [eye[0] + (dir[0] / l) * 330, eye[1] + (dir[1] / l) * 330];
     if (Math.hypot(ahead[0] - nearShadow.at[0], ahead[1] - nearShadow.at[1]) > 140) castShadows(nearShadow, ...ahead);
@@ -857,6 +908,8 @@ export async function loadCity(canvas, onProgress, light) {
       gl.uniform3fv(u.uPlane, pl ? [pl.x, pl.y, pl.z] : [0, 0, -999]);
       gl.uniform1f(u.uTime, view.time);
       gl.uniform1i(u.uLight, light); // calmer, cheaper water
+      gl.uniform1i(u.uNight, night);
+      gl.uniform1i(u.uLamps, LAMPS);
       gl.uniform1i(u.uSky, SKY);
       gl.uniform1i(u.uNoise, NOISE);
       gl.uniform1i(u.uWet, WET);
@@ -918,7 +971,9 @@ export async function loadCity(canvas, onProgress, light) {
     gl.drawArraysInstanced(gl.TRIANGLES, 0, 30, M.sprawl);
 
     const parked = carGroups.filter((c) => Math.hypot(...c.mid.map((v, k) => v - eye[k])) - c.radius < CAR_FAR && sees(planes, c.mid, c.radius));
-    gl.uniform1f(use(P.car).uNear, NEAR_CAR);
+    const { uNear, uMoving } = use(P.car);
+    gl.uniform1f(uNear, NEAR_CAR);
+    gl.uniform1i(uMoving, 0);
     for (const c of parked) {
       gl.bindVertexArray(c.vao);
       gl.drawArraysInstanced(gl.TRIANGLES, 0, 60, c.n);
@@ -932,7 +987,8 @@ export async function loadCity(canvas, onProgress, light) {
       gl.drawArraysInstanced(gl.TRIANGLES, 0, verts, data.length / size);
     };
     const within = (far) => (mid, r) => Math.hypot(mid[0] - eye[0], mid[1] - eye[1], mid[2] - eye[2]) - r < far && sees(planes, mid, r),
-      driving = traffic(within(CAR_FAR), view.time);
+      driving = traffic(within(night ? LIGHTS_FAR : CAR_FAR), view.time);
+    gl.uniform1i(uMoving, 1);
     if (driving.length) swarm(trafficVao, 60, trafficB, driving, 8);
 
     for (const c of nearCars) c.all.length = 0;
@@ -943,18 +999,18 @@ export async function loadCity(canvas, onProgress, light) {
       for (let i = c.start; i < c.start + c.n; i++) {
         const [p, l] = [i * 6, i * 12 + 6];
         if (isNear(carPlaces[p], carPlaces[p + 1], carPlaces[p + 2]))
-          nearCars[carLooks[l + 4]].all.push(carPlaces[p], carPlaces[p + 1], carPlaces[p + 2], carLooks[l], carLooks[l + 1], carLooks[l + 2], carLooks[l + 3]);
+          nearCars[carLooks[l + 4]].all.push(carPlaces[p], carPlaces[p + 1], carPlaces[p + 2], carLooks[l], carLooks[l + 1], carLooks[l + 2], carLooks[l + 3], 0);
       }
     }
     for (let o = 0; o < driving.length; o += 8)
-      if (isNear(driving[o], driving[o + 1], driving[o + 2])) nearCars[driving[o + 7]].all.push(...driving.subarray(o, o + 7));
-    const { uLamps } = use(P.nearCar);
+      if (isNear(driving[o], driving[o + 1], driving[o + 2])) nearCars[driving[o + 7]].all.push(...driving.subarray(o, o + 7), 1);
+    const { uBulbs } = use(P.nearCar);
     gl.enable(gl.BLEND); // for their shadows
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     for (const c of nearCars) {
       if (!c.all.length) continue;
-      gl.uniform4fv(uLamps, c.lamps);
-      swarm(c.vao, c.verts, c.list, new Float32Array(c.all), 7);
+      gl.uniform4fv(uBulbs, c.lamps);
+      swarm(c.vao, c.verts, c.list, new Float32Array(c.all), 8);
     }
     gl.disable(gl.BLEND);
 
@@ -1035,7 +1091,9 @@ export async function loadCity(canvas, onProgress, light) {
       body = showPlane && pose(pl.x, pl.y, pl.z, pl.yaw, pl.pitch, pl.roll);
     if (showPlane) put(planeM, body, 1);
     for (const b of afloat) if (boatM[b.kind]) put(boatM[b.kind], pose(b.x, b.y, WATER, b.yaw, 0, b.roll), 1);
+    gl.uniform1i(u.uTrain, 1);
     for (const c of trains(view.time)) if (within(TRAINS_FAR)([c.x, c.y, c.z], 12)) put(trainM[c.kind], pose(c.x, c.y, c.z, c.yaw, c.pitch), 1);
+    gl.uniform1i(u.uTrain, 0);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     gl.depthMask(false);
@@ -1044,11 +1102,11 @@ export async function loadCity(canvas, onProgress, light) {
         mat = pose(b.x - Math.cos(b.yaw) * 2, b.y - Math.sin(b.yaw) * 2, WATER + 0.12, b.yaw, 0, 0);
       for (let k = 0; k < 3; k++) mat[k] *= long;
       for (let k = 4; k < 7; k++) mat[k] *= long * 0.28;
-      put(wakeM, mat, b.kind === 'launch' ? 0.5 : 0.25, [0.5, 0.55, 0.57]);
+      put(wakeM, mat, (b.kind === 'launch' ? 0.5 : 0.25) * (night ? 0.12 : 1), [0.5, 0.55, 0.57]);
     }
     for (const r of view.rings)
       put(ringM, pose(r.x, r.y, r.z, Math.atan2(eye[1] - r.y, eye[0] - r.x)), 0.95, r.near ? [1, 0.78, 0.25] : [1, 0.93, 0.8]);
-    if (showPlane) put(propM, body, 0.22, [0.75, 0.75, 0.72]);
+    if (showPlane) put(propM, body, 0.22, night ? [0.1, 0.1, 0.12] : [0.75, 0.75, 0.72]);
 
     const stream = (p, vertexArray, buf, data, size, mode) => {
       if (!data.length) return;
@@ -1062,6 +1120,40 @@ export async function loadCity(canvas, onProgress, light) {
       stream(P.foam, foamVao, foamB, foamStrip(view.wake), 5, gl.TRIANGLE_STRIP);
       stream(P.spray, sprayVao, sprayB, sprayPoints(view.wake), 4, gl.POINTS);
     }
+    if (night) {
+      gl.blendFunc(gl.ONE, gl.ONE);
+      use(P.headlight);
+      gl.bindVertexArray(headlightVao);
+      gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, driving.length / 8);
+      const lights = [], // x, y, z, size in metres, r, g, b
+        WHITE = [1, 0.95, 0.85],
+        RED = [1, 0.08, 0.04],
+        GREEN = [0.05, 1, 0.35];
+      for (let o = 0; o < driving.length; o += 8) {
+        const [x, y, z] = [driving[o] * 0.15 - 3810, driving[o + 1] * 0.15 - 3810, driving[o + 2] * 0.01 - 9.2],
+          a = (driving[o + 3] * Math.PI) / 256,
+          [c, s] = [Math.cos(a), Math.sin(a)],
+          d = Math.hypot(eye[0] - x, eye[1] - y, eye[2] - z),
+          ahead = ((eye[0] - x) * c + (eye[1] - y) * s) / d, // 1: it comes straight at the camera
+          half = driving[o + 7] === 5 ? 3.6 : 2.4;
+        for (const side of d < 400 ? [-0.7, 0.7] : [0])
+          for (const [end, k, colour] of [[half, ahead, WHITE], [-half, -ahead, RED]])
+            if (k > -0.2) lights.push(x + c * end - s * side, y + s * end + c * side, z, 2, ...colour.map((v) => v * (0.25 + 0.75 * Math.max(k, 0))));
+      }
+      for (const b of afloat) {
+        const [c, s] = [Math.cos(b.yaw), Math.sin(b.yaw)];
+        lights.push(b.x, b.y, b.kind === 'sail' ? 8.7 : 3.2, 1.6, ...WHITE);
+        for (const [side, colour] of [[0.8, RED], [-0.8, GREEN]]) lights.push(b.x + c * 2.4 - s * side, b.y + s * 2.4 + c * side, 1.4, 1, ...colour);
+      }
+      if (showPlane)
+        for (const [x, y, z, colour] of [[0.9, 7.6, 1.4, RED], [0.9, -7.6, 1.4, GREEN], [-5.6, 0, 0.7, WHITE]])
+          lights.push(...[0, 1, 2].map((k) => body[k] * x + body[4 + k] * y + body[8 + k] * z + body[12 + k]), 0.9, ...colour);
+      stream(P.glow, glowVao, glowB, new Float32Array(lights), 7, gl.POINTS);
+      gl.uniform1f(use(P.glow).uPx, h / tan);
+      gl.bindVertexArray(lampGlowVao);
+      gl.drawArrays(gl.POINTS, 0, lampAt.length / 3);
+      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    }
     u = use(P.beam);
     gl.bindVertexArray(beamVao);
     for (const r of view.rings) {
@@ -1072,6 +1164,22 @@ export async function loadCity(canvas, onProgress, light) {
     }
     gl.disable(gl.BLEND);
     gl.depthMask(true);
+    if (night) {
+      gl.activeTexture(gl.TEXTURE0 + PICTURE);
+      if (picture.w !== w || picture.h !== h) {
+        gl.deleteTexture(picture.tex ?? null);
+        picture = { w, h, tex: blank(PICTURE) };
+        gl.texStorage2D(gl.TEXTURE_2D, Math.min(7, Math.floor(Math.log2(Math.max(w, h))) + 1), gl.RGB8, w, h);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+      }
+      gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 0, 0, w, h);
+      gl.generateMipmap(gl.TEXTURE_2D);
+      gl.useProgram(P.sharpen.p);
+      gl.uniform1i(P.sharpen.u.uPicture, PICTURE);
+      gl.disable(gl.DEPTH_TEST);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.enable(gl.DEPTH_TEST);
+    }
     return VP;
   }
   return { draw, heightAt, isBuilt, isWater };
