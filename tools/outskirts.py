@@ -13,7 +13,7 @@ import bos
 rng = np.random.default_rng(11)
 BOX = (-1900, -1500, 1500, 1400)              # the race area: x0 y0 x1 y1
 AIRPORT = [(3080, 180), (3220, 900), (3330, 960), (3000, 1150), (2760, 1250), (2960, 1450), (3150, 1750), (3500, 1800), (5334, 1800), (5334, -900), (3300, -100)]
-WOOD = {'J_2': .8, 'J_3': .8, 'K_2': .85, 'J_5': .75, 'J_6': .75, 'I_6': .7, 'F_6': .6, 'G_6': .5, 'H_6': .5, 'I_2': .5, 'H_2': .5, 'H_3': .45, 'F_5': .3}
+WOOD = {'J_2': .8, 'J_3': .8, 'K_2': .85, 'J_5': .75, 'J_6': .75, 'I_6': .7, 'F_6': .6, 'G_6': .5, 'H_6': .5, 'I_2': .5, 'H_2': .5, 'H_3': .45, 'G_3': .7, 'F_5': .3}
 MAX_TRIS = 180000
 MONUMENT = (386, 2160)                        # Bunker Hill
 # nose x,y  tail x,y  [colour]
@@ -642,7 +642,7 @@ def harbour(soups, ground, tiles, CLASSES, tile_of, solid, lin, colour):
     raze(soups, np.array(YARD), len(CLASSES))                     # the city model took some container stacks for houses
     out['containers'] = containers(soups, ground, len(CLASSES), tile_of, (rust, orange, yellow, navy, blue, green, white, grey))
     out['quay cranes'] = [s for x in (3355, 3410, 3590, 3755, 3815, 3875) for s in quay_crane(x, -1656, 1, steel)]
-    out['quay cranes'] += [s for x, y in ((3130, -1715), (3205, -1725)) for s in quay_crane(x, y + 10, 0.75, steel)]
+    out['quay cranes'] += [s for x, y in ((3072, -1710), (3130, -1715), (3205, -1725)) for s in quay_crane(x, y + 10, 0.75, steel)]
     out['ships'] = ships(white, grey, hull, red, stack)
     out['portal cranes'] = [s for x, y in ((859, 1889), (851, 1733)) for s in portal_crane(x, y, ground.z(x, y, tile_of(x, y)) or 2, hull, grey)]
     for name, parts in out.items():
@@ -817,6 +817,7 @@ def landmark_fixes(soups, ground, tile_of, CLASSES, colour):
     # the Seaport's long terminal buildings are pale concrete
     for x0, y0, x1, y1 in ((2540, -1420, 3140, -1355), (2500, -1510, 3170, -1420)):
         paint(have, square(x0, y0, x1, y1), limestone, 0)
+    paint(have, circle(66, 3751, 13), concrete, bh=1)                          # Mystic power station's round chimney
     out['substation'] = substation(ground, tile_of, grey, steel)
     # bleachers beside the track, and the scrap yard's conveyor and cranes
     out['bleachers'] = [box((x + side * i * 3, -3665), 3, 60, z_at(x, -3665) - 1, z_at(x, -3665) + h, grey)
