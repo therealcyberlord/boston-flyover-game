@@ -2,7 +2,7 @@
 
 Newest version first, in plain words. The version players have now is marked "public".
 
-## Next (not public yet)
+## 1.2 (public since 25 December 2026)
 
 **Better**
 
@@ -19,7 +19,7 @@ Newest version first, in plain words. The version players have now is marked "pu
 - Glass towers have roof edges and roof equipment.
 - Roofs, lots and plazas are clean paving. The aerial photos had left black, turquoise and green stains on them.
 
-## 1.1 (public since 25 December 2026)
+## 1.1 (25 December 2026)
 
 The places outside the ring area now look like the real ones, and cars stand on the streets everywhere.
 
