@@ -28,9 +28,14 @@ vec3 hazeColor(vec3 d){
 vec3 env(vec3 r,float rough){                                // what a shiny surface sees: sky above, blurred city below
   return mix(hazeColor(r)*.42, skyAt(r,rough*7.), smoothstep(-.06,.10,r.z));
 }
-vec3 grain(vec3 c,vec3 p){                                  // fine detail, so the photo does not look smeared up close
-  float d=length(uCam-p), near=1.-smoothstep(60.,420.,d), close=1.-smoothstep(25.,110.,d);
-  return c*(1.+near*((n2(p.xy*1.7)-.5)*.5+(n2(p.xy*6.1)-.5)*.4)+close*(n2(p.xy*19.)-.5)*.35);
+vec3 grain(sampler2D photo,vec2 q,float m,vec3 p){         // the photo (at q, m per metre) up close: ragged edges, then specks and cracks, or tufts where it is green
+  float d=length(uCam-p), near=1.-smoothstep(60.,420.,d), close=1.-smoothstep(30.,170.,d);
+  vec3 c=texture(photo,q+close*m*.4*(texture(uNoise,p.xy*.0085).rg+texture(uNoise,p.xy*.031).gb-1.)).rgb;
+  if(near<=0.) return c;
+  float mid=n2(p.xy*1.7)-.5, fine=n2(p.xy*7.)-.5, tiny=n2(p.xy*23.)-.5, green=smoothstep(.0,.03,c.g-max(c.r,c.b));
+  float crack=(1.-smoothstep(.0,.02,abs(n2(p.xy*.23)-.5)))*smoothstep(.45,.6,n2(p.xy*.09));
+  float hard=mid*.3+fine*.45+close*(tiny*.9-crack*.3), soft=mid*.5+(n2(vec2(p.x*9.,p.y*3.5))-.5)*.9+close*tiny*.7;
+  return c*(1.+near*mix(hard,soft,green));
 }
 float shMap(sampler2DShadow s,vec3 p,float px){
   return .25*(texture(s,p+vec3(px,px*.4,0))+texture(s,p+vec3(-px,-px*.4,0))+texture(s,p+vec3(px*.4,-px,0))+texture(s,p+vec3(-px*.4,px,0)));
@@ -104,7 +109,7 @@ void main(){
   vec2 tn=length(gn.xy)>1e-4?normalize(vec2(-gn.y,gn.x)):vec2(1,0);
   float u=dot(vP.xy,tn), z=vP.z-(float(fA.z)*.25-8.), bh=float(fA.w), seed=float(fA.y)/255.;
   float du=fwidth(u), dz=fwidth(z);
-  vec3 photo=texture(uPhoto,(vP.xy-uBox.xy)*uBox.z).rgb; float wet=texture(uWet,(vP.xy-uWetBox.xy)*uWetBox.zw).r;
+  float wet=texture(uWet,(vP.xy-uWetBox.xy)*uWetBox.zw).r;
   vec3 alb; float rough=.8, metal=0., spec=.4, ao=1.;
   if(cls>=11){
     alb=uSolid[cls-11]; rough=uSolidGloss[cls-11].x; metal=uSolidGloss[cls-11].y;
@@ -142,7 +147,7 @@ void main(){
       }
     }
     ao=mix(mix(.55,1.,smoothstep(0.,22.,z)),1.,roof);          // streets are darker near the ground
-    vec3 deck=mix(grain(photo,vP),vec3(.262,.238,.202),wet);    // piers sit where the photo only shows flat water
+    vec3 deck=mix(grain(uPhoto,(vP.xy-uBox.xy)*uBox.z,uBox.z,vP),vec3(.262,.238,.202),wet);    // piers sit where the photo only shows flat water
     if(abs(gn.z)>.55&&abs(gn.z)<.96){                          // rows of slates on pitched roofs, .32 m apart up the slope
       float row=.32*length(gn.xy);
       deck*=1.-.18*stripe(z/row,.2,dz/row)*(1.-smoothstep(60.,120.,length(uCam-vP)));
@@ -167,8 +172,7 @@ void main(){ vP=uLo+uSpan*aPos; vN=octa(aNor); gl_Position=uVP*vec4(vP,1.); }`,
     `
 in vec3 vP; in vec3 vN; uniform sampler2D uPhoto; uniform vec3 uBox; uniform vec4 uWetBox;
 void main(){
-  vec3 v=normalize(uCam-vP), c=texture(uPhoto,(vP.xy-uBox.xy)*uBox.z).rgb; float wet=smoothstep(.35,.65,texture(uWet,(vP.xy-uWetBox.xy)*uWetBox.zw).r);
-  c=grain(c,vP);
+  vec3 v=normalize(uCam-vP), c=grain(uPhoto,(vP.xy-uBox.xy)*uBox.z,uBox.z,vP); float wet=smoothstep(.35,.65,texture(uWet,(vP.xy-uWetBox.xy)*uWetBox.zw).r);
   vec3 col=light(vP,normalize(vN),v,c,.85,0.,.3,1.);
   finish(wet>0.?mix(col,water(vP,v),wet):col,vP);
 }`,
