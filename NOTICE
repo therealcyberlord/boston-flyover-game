@@ -9,8 +9,8 @@ Section 4(d) of the License says when this notice has to be passed on.
 
 Also under the Apache License, made for this game:
   data/treemodels.bin, data/photos/sky.jpg   tree shapes and sky, from Blender
-  data/boats.json, tools/spots.json,         positions, most of them read off
-  tools/trucks.json, tools/cars.json         the City's aerial photos
+  tools/trucks.json, tools/cars.json         positions, read off the City's
+                                             aerial photos
   tools/car_finder.npz                       trained on the same photos
 
 The other data and the music are NOT under the Apache License. They come from
@@ -33,6 +33,8 @@ OpenStreetMap
     data/flat.bin, data/sprawl.bin           land outline, distant houses
     data/trees.bin                           park trees
     data/cars.bin                            where parked cars may stand
+    data/boats.json, tools/spots.json        boats laid out along its piers,
+                                             outlines of some buildings
     data/manifest.json                       the index of these files
 
 
@@ -46,6 +48,7 @@ City of Boston
   Aerial photos of 2023, from the same page and under the same terms. In
   data/photos/ (all but sky.jpg) and data/sharp/, recoloured and cut to size.
   Car positions and colours in data/cars.bin are read off them.
+  The greener lawns of the two downtown parks follow OpenStreetMap outlines.
 
   Street trees, BPRD Trees list. PDDL 1.0. In data/trees.bin.
   https://data.boston.gov/dataset/bprd-trees
