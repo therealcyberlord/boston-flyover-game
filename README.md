@@ -148,6 +148,11 @@ After new sharp photos, remake the `.ktx` files from the `.webp` files. This nee
 sh tools/export_ktx.sh
 ```
 
+## License
+
+The code is under the [Apache License 2.0](LICENSE): use it, change it, sell it, but keep the credit in [NOTICE](NOTICE).
+The map data, the aerial photos, the music and one colour formula are not. They keep the terms of their makers, which [NOTICE](NOTICE) lists file by file.
+
 ## Credits
 
 - Music: 'Clear Skies' by Scott Buckley – released under CC-BY 4.0. www.scottbuckley.com.au

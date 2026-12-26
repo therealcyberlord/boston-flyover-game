@@ -19,5 +19,5 @@ Read on demand:
 - Keep pure logic DOM/WebGL-free for `npm test`; test logic changes, browser-check UI/render/sound changes.
 - 60 fps target: near-plane detail, few and small per-frame allocations, keep adaptive resolution working.
 - Race-area invariant: ring-area buildings and crash heights stay unchanged (old times stay valid); solid additions stay outside the ring box. Inside it, add only what a plane cannot hit (trim, monuments, cars, people).
-- Public repo: never commit `.env`, keys, or personal data; no file over 25 MiB (the host refuses it), no history rewrites; keep credits in `README.md` + `index.html`.
+- Public repo: never commit `.env`, keys, or personal data; no file over 25 MiB (the host refuses it), no history rewrites; keep credits in `README.md`, `index.html` and `NOTICE` (list every new outside source there with its license).
 - JS style: 2-space indent, single quotes, semicolons, why-comments. Commits: Conventional Commits, lowercase imperative, no scope or trailing period.

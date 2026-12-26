@@ -138,7 +138,7 @@ vec3 water(vec3 p,vec3 v,vec2 wq){                           // wq: where p is o
   }
   return c;
 }
-vec3 film(vec3 c){                                            // AgX, medium-high contrast, as in the film
+vec3 film(vec3 c){                                            // AgX, medium-high contrast, as in the film; constants as in three.js (MIT, see NOTICE)
   const mat3 A=mat3(.6274,.0691,.0164,.3293,.9195,.0880,.0433,.0113,.8956), B=mat3(1.6605,-.1246,-.0182,-.5876,1.1329,-.1006,-.0728,-.0083,1.1187);
   const mat3 I=mat3(.856627,.137319,.111898,.0951212,.761242,.0767994,.0482516,.101439,.811302);
   const mat3 O=mat3(1.1271006,-.1413298,-.1413298,-.1106066,1.1578237,-.1106066,-.0164939,-.0164939,1.2519364);

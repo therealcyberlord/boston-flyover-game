@@ -1,0 +1,93 @@
+Boston Flyover
+Copyright 2026 Xingyu Bian
+https://flyover.xingyubian.com/
+
+The code in this repository is licensed under the Apache License, Version 2.0
+(see LICENSE): src/, test/, index.html, style.css, package.json, .gitignore,
+the .md files and the scripts in tools/.
+Section 4(d) of the License says when this notice has to be passed on.
+
+Also under the Apache License, made for this game:
+  data/treemodels.bin, data/photos/sky.jpg   tree shapes and sky, from Blender
+  data/boats.json, tools/spots.json,         positions, most of them read off
+  tools/trucks.json, tools/cars.json         the City's aerial photos
+  tools/car_finder.npz                       trained on the same photos
+
+The other data and the music are NOT under the Apache License. They come from
+others and keep their own terms, listed here. docs/welcome.jpg is a picture of
+the game and shows all of them.
+
+
+OpenStreetMap
+  Contains information from OpenStreetMap, (c) OpenStreetMap contributors,
+  which is made available under the Open Database License (ODbL) 1.0.
+  https://www.openstreetmap.org/copyright
+  https://opendatacommons.org/licenses/odbl/1-0/
+
+  These files are made from it, wholly or in part, and are offered under the
+  ODbL 1.0 as well:
+    data/streets.bin, data/traffic.bin       streets and driving routes
+    tools/bridges.json, tools/garages.json   roads on bridges, parking garages
+    data/tiles/, data/trim-*.bin             some buildings outside Boston,
+                                             ships, tanks, roads on bridges
+    data/flat.bin, data/sprawl.bin           land outline, distant houses
+    data/trees.bin                           park trees
+    data/cars.bin                            where parked cars may stand
+    data/manifest.json                       the index of these files
+
+
+City of Boston
+  3D model of buildings and terrain, Planning Department. Public Domain
+  Dedication and License (PDDL) 1.0.
+  https://www.bostonplans.org/3d-data-maps/3d-smart-model/3d-data-download
+  https://opendatacommons.org/licenses/pddl/1-0/
+  In data/tiles/, data/flat.bin and data/trim-*.bin.
+
+  Aerial photos of 2023, from the same page and under the same terms. In
+  data/photos/ (all but sky.jpg) and data/sharp/, recoloured and cut to size.
+  Car positions and colours in data/cars.bin are read off them.
+
+  Street trees, BPRD Trees list. PDDL 1.0. In data/trees.bin.
+  https://data.boston.gov/dataset/bprd-trees
+
+
+U.S. Geological Survey
+  3D Elevation Program, laser scan of 2021. Public domain.
+  Ground, roof heights, raised roads and trees in data/tiles/ and
+  data/trees.bin.
+
+
+Music
+  'Clear Skies' by Scott Buckley - released under CC-BY 4.0.
+  www.scottbuckley.com.au
+  https://creativecommons.org/licenses/by/4.0/
+  In data/clear-skies.mp3.
+
+
+three.js
+  The film-like colour curve in src/shaders.js (function film) uses the AgX
+  constants of three.js, https://github.com/mrdoob/three.js, which follow
+  Google's Filament and Blender. Under the MIT License:
+
+  Copyright (c) 2010-2026 three.js authors
+
+  Permission is hereby granted, free of charge, to any person obtaining a copy
+  of this software and associated documentation files (the "Software"), to deal
+  in the Software without restriction, including without limitation the rights
+  to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+  copies of the Software, and to permit persons to whom the Software is
+  furnished to do so, subject to the following conditions:
+
+  The above copyright notice and this permission notice shall be included in
+  all copies or substantial portions of the Software.
+
+  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+  FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+  AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+  OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+  THE SOFTWARE.
+
+
+The people and organisations named here do not endorse this game.
